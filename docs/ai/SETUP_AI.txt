@@ -1,0 +1,5 @@
+AI assistance for project setup: initialize-project.ps1, scripts/build.ps1,
+scripts/run.ps1 and the root CMake path changes were prepared with Codex.
+The team must retain the related conversation and record the responsible member,
+actual adopted files, validation and understanding in its project report.
+This file does not replace the required original AI conversation records.

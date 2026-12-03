@@ -136,6 +136,10 @@ target_include_directories(${APP_NAME}
         PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
 )
 
+if(MSVC)
+    target_compile_options(${APP_NAME} PRIVATE /utf-8)
+endif()
+
 # mark app resources
 setup_cocos_app_config(${APP_NAME})
 if(APPLE)

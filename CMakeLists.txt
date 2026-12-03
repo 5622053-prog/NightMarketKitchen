@@ -70,6 +70,10 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/Egg.h
      Classes/Gameplay/Beef.h
      Classes/Gameplay/FoodSlot.h
+     Classes/Gameplay/FoodSelfCheck.h
+     )
+list(APPEND GAME_SOURCE
+     Classes/Gameplay/FoodSelfCheck.cpp
      )
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml

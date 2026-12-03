@@ -59,12 +59,13 @@ list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
      Classes/Plates/PlateSystem.cpp
-
+     Classes/Plates/PlateSelfCheck.cpp
      )
 list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
      Classes/Plates/PlateSystem.h
+     Classes/Plates/PlateSelfCheck.h
      )
 
 if(ANDROID)

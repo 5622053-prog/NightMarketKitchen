@@ -118,7 +118,7 @@ PlateResult PlateSystem::tryPlate(PlateId id, FoodTag foodTag) {
     if (plate->state != PlateState::Free) {
         return PlateResult::PlateNotFree;
     }
-    if (foodTag == kEmptyFoodTag) {
+    if (foodTag == FoodTag{}) {
         return PlateResult::NoFoodToPlate;
     }
     plate->state = PlateState::Loaded;
@@ -138,7 +138,7 @@ PlateResult PlateSystem::tryAddItem(PlateId id, FoodTag foodTag) {
     if (plate->state != PlateState::Loaded) {
         return PlateResult::PlateNotLoaded;
     }
-    if (foodTag == kEmptyFoodTag) {
+    if (foodTag == FoodTag{}) {
         return PlateResult::NoFoodToPlate;
     }
     if (plate->items.size() >= kMaxItemsPerPlate) {
@@ -158,7 +158,7 @@ PlateResult PlateSystem::tryServe(PlateId id, FoodTag* outFoodTag) {
         return PlateResult::PlateNotLoaded;
     }
     if (outFoodTag != nullptr) {
-        *outFoodTag = plate->items.empty() ? kEmptyFoodTag : plate->items.front();
+        *outFoodTag = plate->items.empty() ? FoodTag{} : plate->items.front();
     }
     plate->items.clear();  // 成功一次性消耗整盘（双拼两件一起算）
     plate->state = PlateState::AwaitingReturn;
@@ -226,7 +226,7 @@ std::size_t PlateSystem::itemCount(PlateId id) const {
 FoodTag PlateSystem::item(PlateId id, std::size_t index) const {
     const Plate* plate = find(id);
     if (plate == nullptr || index >= plate->items.size()) {
-        return kEmptyFoodTag;
+        return FoodTag{};
     }
     return plate->items[index];
 }
@@ -234,7 +234,7 @@ FoodTag PlateSystem::item(PlateId id, std::size_t index) const {
 FoodTag PlateSystem::foodTag(PlateId id) const {
     const Plate* plate = find(id);
     if (plate == nullptr || plate->items.empty()) {
-        return kEmptyFoodTag;
+        return FoodTag{};
     }
     return plate->items.front();
 }
@@ -311,7 +311,7 @@ bool PlateSystem::checkInvariants() const {
                 return false;
             }
             for (std::size_t k = 0; k < plate.items.size(); ++k) {
-                if (plate.items[k] == kEmptyFoodTag) {
+                if (plate.items[k] == FoodTag{}) {
                     return false;
                 }
             }

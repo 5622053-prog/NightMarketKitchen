@@ -21,10 +21,13 @@
 // 状态循环（盘号 0..N-1 自创建起不变）：
 //
 //   Free ──tryPlate──▶ Loaded ──tryServe──▶ AwaitingReturn
-//     ▲                                            │ update 累计满 returnDelay_
-//     │                                            ▼
+//     ▲                 │  ▲                        │ update 累计满 returnDelay_
+//     │                 │  └──tryAddItem（双拼补第二件）│
+//     │                 ▼                           ▼
 //     └──tryFinishWash── Washing ◀──tryBeginWash── Dirty
 //
+// 双拼：先 tryPlate 放第一件，再 tryAddItem 放第二件，盘始终是 Loaded；
+// 「这盘够不够一份菜」由菜谱/订单按 itemCount() + item() 整盘核对，不写在状态机里。
 // 盘数：kPlateCount 只是默认值。实际数量由关卡配置传给构造函数
 //       （试玩起点：第一关 4 只、第二关 5 只；第二关多一只是给双拼的“半盘等第二件”留的）。
 // 时长：回收、洗盘各 3 秒是初始建议值，同样由构造函数传入，试玩后按关卡调整。
@@ -43,16 +46,20 @@ using PlateId = std::uint32_t;
 constexpr PlateId kInvalidPlateId = static_cast<PlateId>(-1);
 
 // 盘内所装成品编号。只存编号，不持有 FoodItem，避免与 B 的食材模块重复记账。
-// 阶段 1 一盘只装一份成品；阶段 5 的双拼（同盘两件）会把它扩展成内容列表，
-// 那时 tryPlate 拆成逐件加入，状态机本身不用改。
+// 一盘可以装多件（双拼 = 一根烤青椒 + 一根熟香菇牛肉串）：先 tryPlate 放第一件，
+// 再 tryAddItem 逐件补，最多 kMaxItemsPerPlate 件。状态始终是 Loaded，
+// “这盘够不够一份菜”由 C 的菜谱/订单模块按整盘内容判定，不写死在状态机里。
 using FoodTag = std::uint32_t;
 constexpr FoodTag kEmptyFoodTag = 0;
+
+// 每盘最多几件。双拼两件；以后出现三件菜只改这个常量，状态机和接口都不动。
+constexpr std::size_t kMaxItemsPerPlate = 2;
 
 // 盘子状态循环：
 //   净空盘 → 装菜盘 → 交单后待回收 → 回收台脏盘 → 水槽正在洗 → 净空盘
 enum class PlateState : std::uint8_t {
     Free = 0,         // 净空盘：可以直接装菜
-    Loaded,           // 装菜盘：盘里有一份成品菜
+    Loaded,           // 装菜盘：盘里有成品菜（1~2 件；半盘等补料时也是 Loaded）
     AwaitingReturn,   // 交单后待回收：菜已被消耗，原盘等待回收计时
     Dirty,            // 回收台脏盘：可以取走送进空水槽
     Washing,          // 水槽正在洗：进度按按住 F 的时间推进
@@ -69,6 +76,7 @@ enum class PlateResult : std::uint8_t {
     PlateNotWashing,  // 该盘不在水槽里，或不是水槽里那一只
     SinkOccupied,     // 水槽已被占用：一次只能洗一只
     WashNotFinished,  // 没洗满时长，不能取走
+    PlateFull,        // 盘里已经装到上限（双拼两件），不能再加
     NoFreePlate,      // 当前没有净空盘
 };
 
@@ -90,7 +98,9 @@ constexpr float kWashDurationSec = 3.0f;
 struct Plate {
     PlateId id = kInvalidPlateId;
     PlateState state = PlateState::Free;
-    FoodTag foodTag = kEmptyFoodTag;
+    // Loaded 时至少 1 件、最多 kMaxItemsPerPlate 件；其它状态必须为空。
+    // 用 vector 是为了双拼能逐件加入；每只盘最多 2 件，开销可以忽略。
+    std::vector<FoodTag> items;
     float returnTimer = 0.0f;   // 待回收剩余秒数
     float washProgress = 0.0f;  // 已洗秒数；松开 F 只暂停推进，不清零
 };
@@ -114,15 +124,22 @@ public:
 
     // ---- 三个约定调用里属于 C 的两个 ----
 
-    // 装盘：B 提供一份成品编号和盘号；C 检查盘子干净且空。
-    // 成功才记下 foodTag，B 负责清空成品原来的位置；
+    // 装第一件：B 提供成品编号和盘号；C 检查盘子干净。
+    // 成功才记下这一件，B 负责清空成品原来的位置；
     // 失败时本系统状态完全不变，B 那边的成品也保留，不能两边都留着同一份。
+    // 双拼的流程：先 tryPlate 放第一件，再 tryAddItem 放第二件（顺序不限）。
     PlateResult tryPlate(PlateId id, FoodTag foodTag);
 
+    // 往装菜盘里再加一件（双拼的第二件、半盘补料）。
+    // 只有 Loaded 且件数未满时成功；Free 的盘请先用 tryPlate。
+    // 成功/失败都不改变已有件；盘满返回 PlateFull。
+    PlateResult tryAddItem(PlateId id, FoodTag foodTag);
+
     // 交单：A 传盘号；C 一次性结算后把原盘转入待回收。
-    // 阶段 3 起，先由订单侧用 state()/foodTag() 只读核对，再调用本函数提交；
-    // 本函数只负责“把菜消耗掉、原盘进入回收计时”，不判断订单是否匹配。
+    // 阶段 3 起，订单侧先用 itemCount()/item() 只读核对整盘内容，再调用本函数提交；
+    // 本函数只负责“把盘内所有件一次性消耗、原盘进入回收计时”，不判断订单是否匹配。
     // 盘一旦离开 Loaded，第二次交单必然失败，天然满足“一次操作只结算一次”。
+    // outFoodTag 返回第一件（单件菜就是它；双拼请交单前用 item() 取全）。
     PlateResult tryServe(PlateId id, FoodTag* outFoodTag);
 
     // ---- 水槽侧（阶段 3 由 A 的 SinkStation 交互包住这两个入口） ----
@@ -139,6 +156,14 @@ public:
     bool isValidId(PlateId id) const;
     std::uint32_t plateCount() const;
     PlateState state(PlateId id) const;
+
+    // 盘内件数与第 index 件（从 0 开始）。整盘核对用这两个：
+    //   件数 = 订单要求件数，且逐件都能对上，才算这盘能交。
+    // 越界盘号或越界下标返回 0 / kEmptyFoodTag。
+    std::size_t itemCount(PlateId id) const;
+    FoodTag item(PlateId id, std::size_t index) const;
+
+    // 兼容接口：单件菜直接取第一件；双拼请用 itemCount()/item()。
     FoodTag foodTag(PlateId id) const;
     float returnTimer(PlateId id) const;
     float washProgress(PlateId id) const;
@@ -157,7 +182,9 @@ public:
     // 返回各状态之和，因此它同时是一条守恒校验：必须恒等于 plateCount()。
     std::size_t countAll() const;
 
-    // 不变量：编号连续、总数守恒、水槽至多一只、正在洗的盘必须就是水槽那只。
+    // 不变量：编号连续、总数守恒、水槽至多一只、正在洗的盘必须就是水槽那只，
+    // 以及“件数与状态一致”：Loaded 必须有 1~kMaxItemsPerPlate 件且不含空编号，
+    // 其它状态必须一件都没有。
     bool checkInvariants() const;
 
 private:

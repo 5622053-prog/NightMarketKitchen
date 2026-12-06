@@ -1,6 +1,8 @@
 ﻿// Classes/Plates/PlateSelfCheck.cpp
 // 阶段 1 的验收自检：固定盘数、回收、洗盘、重置四条主线，
 // 加上“失败一律原状保留”“总数恒等于 N”“盘数由关卡配置”“时长由关卡配置”。
+// 另外覆盖双拼：同一只盘逐件加入、两件齐才算装完、交单时两件一起消耗
+// （这是 B 在 PR 里提的问题：一盘只能装一件的话，双拼就放不下第二件）。
 //
 // 依据：最终要求/夜市游戏_六阶段小组协作任务单.pdf 阶段 1（C：实际运行固定盘数、回收、洗盘、重置检查）
 //      最终要求/双地图设计与三人分工(1).pdf 第 6 页（固定数量的盘与洗盘、加熟菜/退回/洗净）
@@ -341,6 +343,42 @@ bool RunPlateSelfCheck() {
     check(nearlyEqual(paused.returnTimer(0), kReturnDelaySec),
           "case17 NaN dt does not advance the return timer");
     checkTotal(paused, "case17 pause safety");
+
+    // ---- 18. 双拼：同一只盘逐件加入，两件齐才算装完，交单时一起消耗 ----
+    PlateSystem combo(2);
+    check(combo.tryAddItem(0, 801) == PlateResult::PlateNotLoaded,
+          "case18 a free plate cannot take an extra item");
+    check(combo.tryPlate(0, 801) == PlateResult::Ok, "case18 first item on plate 0");
+    check(combo.itemCount(0) == 1u, "case18 plate 0 holds one item");
+    check(combo.tryAddItem(0, kEmptyFoodTag) == PlateResult::NoFoodToPlate,
+          "case18 an empty item is refused");
+    check(combo.tryAddItem(0, 802) == PlateResult::Ok,
+          "case18 second item added to the same plate");
+    check(combo.itemCount(0) == 2u, "case18 plate 0 holds two items");
+    check(combo.foodTag(0) == 801 && combo.item(0, 1) == 802,
+          "case18 items keep the order they were added in");
+    check(combo.item(0, 2) == kEmptyFoodTag, "case18 an index beyond the items is empty");
+    check(combo.state(0) == PlateState::Loaded, "case18 a two-item plate is still loaded");
+    check(combo.tryAddItem(0, 803) == PlateResult::PlateFull,
+          "case18 a third item is refused");
+    check(combo.itemCount(0) == 2u, "case18 refused third item leaves the plate untouched");
+    check(combo.checkInvariants(), "case18 invariants hold with two items");
+    check(combo.tryServe(0, &served) == PlateResult::Ok && served == 801,
+          "case18 serving returns the first item");
+    check(combo.itemCount(0) == 0u, "case18 serving consumes both items");
+    check(combo.tryAddItem(0, 804) == PlateResult::PlateNotLoaded,
+          "case18 an awaiting plate cannot take an extra item");
+    combo.update(combo.returnDelay() + 0.05f, false);
+    check(combo.tryBeginWash(0) == PlateResult::Ok, "case18 combo plate into sink");
+    combo.update(combo.washDuration() + 0.05f, true);
+    check(combo.tryFinishWash(0) == PlateResult::Ok, "case18 combo plate washed");
+    check(combo.itemCount(0) == 0u && combo.state(0) == PlateState::Free,
+          "case18 washed combo plate is free and empty");
+    check(combo.tryAddItem(1, 805) == PlateResult::PlateNotLoaded,
+          "case18 a free plate still cannot take an extra item");
+    check(combo.tryAddItem(kPlateCount, 806) == PlateResult::InvalidPlateId,
+          "case18 an id beyond the last plate is refused");
+    checkTotal(combo, "case18 combo");
 
     std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
     if (g_failures == 0) {

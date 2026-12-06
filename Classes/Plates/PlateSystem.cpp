@@ -30,6 +30,7 @@ const char* ToString(PlateResult result) {
         case PlateResult::PlateNotWashing:  return "PlateNotWashing";
         case PlateResult::SinkOccupied:     return "SinkOccupied";
         case PlateResult::WashNotFinished:  return "WashNotFinished";
+        case PlateResult::PlateFull:        return "PlateFull";
         case PlateResult::NoFreePlate:      return "NoFreePlate";
     }
     return "Unknown";
@@ -101,7 +102,7 @@ void PlateSystem::update(float dt) {
 void PlateSystem::reset() {
     for (Plate& plate : plates_) {
         plate.state = PlateState::Free;
-        plate.foodTag = kEmptyFoodTag;
+        plate.items.clear();
         plate.returnTimer = 0.0f;
         plate.washProgress = 0.0f;
     }
@@ -113,7 +114,7 @@ PlateResult PlateSystem::tryPlate(PlateId id, FoodTag foodTag) {
     if (plate == nullptr) {
         return PlateResult::InvalidPlateId;
     }
-    // 只有净空盘能装菜；脏盘、装菜盘、正在洗、待回收一律拒绝，且不改状态。
+    // 只有净空盘能放第一件；脏盘、装菜盘、正在洗、待回收一律拒绝，且不改状态。
     if (plate->state != PlateState::Free) {
         return PlateResult::PlateNotFree;
     }
@@ -121,9 +122,29 @@ PlateResult PlateSystem::tryPlate(PlateId id, FoodTag foodTag) {
         return PlateResult::NoFoodToPlate;
     }
     plate->state = PlateState::Loaded;
-    plate->foodTag = foodTag;
+    plate->items.clear();
+    plate->items.push_back(foodTag);
     plate->returnTimer = 0.0f;
     plate->washProgress = 0.0f;
+    return PlateResult::Ok;
+}
+
+PlateResult PlateSystem::tryAddItem(PlateId id, FoodTag foodTag) {
+    Plate* plate = find(id);
+    if (plate == nullptr) {
+        return PlateResult::InvalidPlateId;
+    }
+    // 只有已经装了东西的盘能继续加：净空盘请先用 tryPlate。
+    if (plate->state != PlateState::Loaded) {
+        return PlateResult::PlateNotLoaded;
+    }
+    if (foodTag == kEmptyFoodTag) {
+        return PlateResult::NoFoodToPlate;
+    }
+    if (plate->items.size() >= kMaxItemsPerPlate) {
+        return PlateResult::PlateFull;  // 双拼两件已齐，第三件放不下
+    }
+    plate->items.push_back(foodTag);
     return PlateResult::Ok;
 }
 
@@ -137,9 +158,9 @@ PlateResult PlateSystem::tryServe(PlateId id, FoodTag* outFoodTag) {
         return PlateResult::PlateNotLoaded;
     }
     if (outFoodTag != nullptr) {
-        *outFoodTag = plate->foodTag;
+        *outFoodTag = plate->items.empty() ? kEmptyFoodTag : plate->items.front();
     }
-    plate->foodTag = kEmptyFoodTag;  // 成功只消耗菜
+    plate->items.clear();  // 成功一次性消耗整盘（双拼两件一起算）
     plate->state = PlateState::AwaitingReturn;
     plate->returnTimer = returnDelay_;
     return PlateResult::Ok;
@@ -177,7 +198,7 @@ PlateResult PlateSystem::tryFinishWash(PlateId id) {
         return PlateResult::WashNotFinished;  // 没洗满不能取走
     }
     plate->state = PlateState::Free;
-    plate->foodTag = kEmptyFoodTag;
+    plate->items.clear();
     plate->returnTimer = 0.0f;
     plate->washProgress = 0.0f;
     sinkPlate_ = kInvalidPlateId;
@@ -197,9 +218,25 @@ PlateState PlateSystem::state(PlateId id) const {
     return plate != nullptr ? plate->state : PlateState::Free;
 }
 
+std::size_t PlateSystem::itemCount(PlateId id) const {
+    const Plate* plate = find(id);
+    return plate != nullptr ? plate->items.size() : 0u;
+}
+
+FoodTag PlateSystem::item(PlateId id, std::size_t index) const {
+    const Plate* plate = find(id);
+    if (plate == nullptr || index >= plate->items.size()) {
+        return kEmptyFoodTag;
+    }
+    return plate->items[index];
+}
+
 FoodTag PlateSystem::foodTag(PlateId id) const {
     const Plate* plate = find(id);
-    return plate != nullptr ? plate->foodTag : kEmptyFoodTag;
+    if (plate == nullptr || plate->items.empty()) {
+        return kEmptyFoodTag;
+    }
+    return plate->items.front();
 }
 
 float PlateSystem::returnTimer(PlateId id) const {
@@ -267,6 +304,19 @@ bool PlateSystem::checkInvariants() const {
         }
         if (plate.state == PlateState::Washing && plate.id != sinkPlate_) {
             return false;  // 正在洗的盘必须就是水槽里那只
+        }
+        // 件数与状态必须一致：Loaded 有 1~上限件且不含空编号，其它状态一件都没有。
+        if (plate.state == PlateState::Loaded) {
+            if (plate.items.empty() || plate.items.size() > kMaxItemsPerPlate) {
+                return false;
+            }
+            for (std::size_t k = 0; k < plate.items.size(); ++k) {
+                if (plate.items[k] == kEmptyFoodTag) {
+                    return false;
+                }
+            }
+        } else if (!plate.items.empty()) {
+            return false;
         }
     }
 

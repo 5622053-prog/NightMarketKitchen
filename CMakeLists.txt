@@ -65,14 +65,12 @@ list(APPEND GAME_HEADER
      )
 list(APPEND GAME_HEADER
      Classes/Gameplay/FoodTypes.h
-     Classes/Gameplay/FoodItem.h
-     Classes/Gameplay/Rice.h
-     Classes/Gameplay/Egg.h
-     Classes/Gameplay/Beef.h
+     Classes/Gameplay/FoodRules.h
      Classes/Gameplay/FoodSlot.h
      Classes/Gameplay/FoodSelfCheck.h
      )
 list(APPEND GAME_SOURCE
+     Classes/Gameplay/FoodRules.cpp
      Classes/Gameplay/FoodSelfCheck.cpp
      )
 if(ANDROID)

@@ -49,8 +49,11 @@ constexpr PlateId kInvalidPlateId = static_cast<PlateId>(-1);
 // 一盘可以装多件（双拼 = 一根烤青椒 + 一根熟香菇牛肉串）：先 tryPlate 放第一件，
 // 再 tryAddItem 逐件补，最多 kMaxItemsPerPlate 件。状态始终是 Loaded，
 // “这盘够不够一份菜”由 C 的菜谱/订单模块按整盘内容判定，不写死在状态机里。
+//
+// 编号为 0 表示盘里没菜。B 的 Gameplay/FoodTypes.h 里已经定义了同名的
+// using FoodTag 与 kEmptyFoodTag（0），所以这里只保留类型别名、不再定义常量，
+// 否则两个头文件被同一个 .cpp 包含时会「重定义」编译失败。
 using FoodTag = std::uint32_t;
-constexpr FoodTag kEmptyFoodTag = 0;
 
 // 每盘最多几件。双拼两件；以后出现三件菜只改这个常量，状态机和接口都不动。
 constexpr std::size_t kMaxItemsPerPlate = 2;
@@ -159,7 +162,7 @@ public:
 
     // 盘内件数与第 index 件（从 0 开始）。整盘核对用这两个：
     //   件数 = 订单要求件数，且逐件都能对上，才算这盘能交。
-    // 越界盘号或越界下标返回 0 / kEmptyFoodTag。
+    // 越界盘号或越界下标返回 0。
     std::size_t itemCount(PlateId id) const;
     FoodTag item(PlateId id, std::size_t index) const;
 

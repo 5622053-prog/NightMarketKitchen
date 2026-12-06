@@ -59,7 +59,7 @@ bool RunPlateSelfCheck() {
     check(plates.countInState(PlateState::Free) == kPlateCount, "case1 all 4 plates free");
     check(plates.sinkPlate() == kInvalidPlateId, "case1 sink starts empty");
     check(plates.checkInvariants(), "case1 invariants hold at start");
-    check(plates.tryPlate(0, kEmptyFoodTag) == PlateResult::NoFoodToPlate,
+    check(plates.tryPlate(0, FoodTag{}) == PlateResult::NoFoodToPlate,
           "case1 empty food tag is refused");
     check(plates.state(0) == PlateState::Free, "case1 refused plating leaves plate free");
     checkTotal(plates, "case1 start");
@@ -84,11 +84,11 @@ bool RunPlateSelfCheck() {
     checkTotal(plates, "case2 after plating");
 
     // ---- 3. 交单：读出内容、只消耗菜、同一盘不能再结算 ----
-    FoodTag served = kEmptyFoodTag;
+    FoodTag served = FoodTag{};
     check(plates.tryServe(0, &served) == PlateResult::Ok && served == 101,
           "case3 serving plate 0 returns food 101");
     check(plates.state(0) == PlateState::AwaitingReturn, "case3 plate 0 awaits return");
-    check(plates.foodTag(0) == kEmptyFoodTag, "case3 food consumed, tag cleared");
+    check(plates.foodTag(0) == FoodTag{}, "case3 food consumed, tag cleared");
     check(plates.tryServe(0, &served) == PlateResult::PlateNotLoaded,
           "case3 same plate cannot score twice");
     check(plates.tryServe(0, nullptr) == PlateResult::PlateNotLoaded,
@@ -194,7 +194,7 @@ bool RunPlateSelfCheck() {
     check(nearlyEqual(plates.washProgress(2), 0.0f) &&
               nearlyEqual(plates.returnTimer(0), 0.0f),
           "case9 reset: timers and wash progress cleared");
-    check(plates.foodTag(0) == kEmptyFoodTag, "case9 reset: plate content cleared");
+    check(plates.foodTag(0) == FoodTag{}, "case9 reset: plate content cleared");
     checkTotal(plates, "case9 after reset");
     check(plates.tryPlate(0, 301) == PlateResult::Ok &&
               plates.tryServe(0, &served) == PlateResult::Ok && served == 301,
@@ -211,7 +211,7 @@ bool RunPlateSelfCheck() {
           "case10 prototype both plates loaded");
     check(prototype.countInState(PlateState::Free) == 0u,
           "case10 prototype runs out of clean plates");
-    FoodTag protoServed = kEmptyFoodTag;
+    FoodTag protoServed = FoodTag{};
     check(prototype.tryServe(0, &protoServed) == PlateResult::Ok &&
               prototype.tryServe(1, &protoServed) == PlateResult::Ok,
           "case10 prototype both served");
@@ -350,14 +350,14 @@ bool RunPlateSelfCheck() {
           "case18 a free plate cannot take an extra item");
     check(combo.tryPlate(0, 801) == PlateResult::Ok, "case18 first item on plate 0");
     check(combo.itemCount(0) == 1u, "case18 plate 0 holds one item");
-    check(combo.tryAddItem(0, kEmptyFoodTag) == PlateResult::NoFoodToPlate,
+    check(combo.tryAddItem(0, FoodTag{}) == PlateResult::NoFoodToPlate,
           "case18 an empty item is refused");
     check(combo.tryAddItem(0, 802) == PlateResult::Ok,
           "case18 second item added to the same plate");
     check(combo.itemCount(0) == 2u, "case18 plate 0 holds two items");
     check(combo.foodTag(0) == 801 && combo.item(0, 1) == 802,
           "case18 items keep the order they were added in");
-    check(combo.item(0, 2) == kEmptyFoodTag, "case18 an index beyond the items is empty");
+    check(combo.item(0, 2) == FoodTag{}, "case18 an index beyond the items is empty");
     check(combo.state(0) == PlateState::Loaded, "case18 a two-item plate is still loaded");
     check(combo.tryAddItem(0, 803) == PlateResult::PlateFull,
           "case18 a third item is refused");

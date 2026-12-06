@@ -58,10 +58,12 @@ endif()
 list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
+     Classes/World/GameScene.cpp
      )
 list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
+     Classes/World/GameScene.h
      )
 
 if(ANDROID)

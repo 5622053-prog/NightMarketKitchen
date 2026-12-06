@@ -65,7 +65,16 @@ list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/HelloWorldScene.h
      Classes/World/GameScene.h
      )
-
+list(APPEND GAME_HEADER
+     Classes/Gameplay/FoodTypes.h
+     Classes/Gameplay/FoodRules.h
+     Classes/Gameplay/FoodSlot.h
+     Classes/Gameplay/FoodSelfCheck.h
+     )
+list(APPEND GAME_SOURCE
+     Classes/Gameplay/FoodRules.cpp
+     Classes/Gameplay/FoodSelfCheck.cpp
+     )
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml
     set(APP_NAME MyGame)
@@ -137,6 +146,10 @@ target_include_directories(${APP_NAME}
         PRIVATE third_party/cocos-template/Classes
         PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
 )
+
+if(MSVC)
+    target_compile_options(${APP_NAME} PRIVATE /utf-8)
+endif()
 
 # mark app resources
 setup_cocos_app_config(${APP_NAME})

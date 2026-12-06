@@ -1,13 +1,13 @@
-// Classes/Plates/PlateSystem.cpp
-// C 第一项任务：盘子数量和状态规则。
-
+﻿// Classes/Plates/PlateSystem.cpp
+// C 的盘子规则：状态迁移、回收计时、洗盘进度、总数守恒与不变量。
+// 纯逻辑，不依赖 Cocos；A 的 GameScene 接入后由场景每帧传入 dt 和“是否按住 F”。
 
 #include "PlateSystem.h"
 
 namespace nmk {
 namespace {
 
-// dt 只接受 A 的本帧时间；负值或暂停时的 0 一律不推进。
+// dt 只接受 A 的本帧时间；负值、0 和 NaN 一律不推进（NaN 与任何数比较都为假，所以会落到 0）。
 float sanitizeDelta(float dt) {
     return dt > 0.0f ? dt : 0.0f;
 }
@@ -46,13 +46,15 @@ const char* ToString(PlateState state) {
     return "Unknown";
 }
 
-PlateSystem::PlateSystem(std::uint32_t plateCount) {
-    // 至少一只盘子；给 0 时退回本组规定的 4 只，绝不静默变成“没有盘子”的死局。
+PlateSystem::PlateSystem(std::uint32_t plateCount, float returnDelaySec, float washDurationSec)
+    : returnDelay_(returnDelaySec > 0.0f ? returnDelaySec : kReturnDelaySec),
+      washDuration_(washDurationSec > 0.0f ? washDurationSec : kWashDurationSec) {
+    // 至少一只盘子；配置传 0 时退回默认 4 只，绝不静默变成“没有盘子”的死局。
     if (plateCount == 0) {
         plateCount = kPlateCount;
     }
     plates_.resize(plateCount);
-    // 编号在创建时一次性分配，之后永不改变（第 12 页“编号保持不变”）。
+    // 编号在创建时一次性分配，之后永不改变。
     for (std::uint32_t i = 0; i < plateCount; ++i) {
         plates_[i].id = i;
     }
@@ -68,7 +70,7 @@ void PlateSystem::update(float dt, bool washHeld) {
     for (Plate& plate : plates_) {
         switch (plate.state) {
             case PlateState::AwaitingReturn:
-                // 交单后待回收：到时变脏盘（第 12 页）。
+                // 交单后待回收：到时变脏盘。
                 plate.returnTimer -= step;
                 if (plate.returnTimer <= 0.0f) {
                     plate.returnTimer = 0.0f;
@@ -77,11 +79,11 @@ void PlateSystem::update(float dt, bool washHeld) {
                 break;
 
             case PlateState::Washing:
-                // 只有按住 F 才推进；松开或离开只暂停，进度保留（第 12 页）。
-                if (washHeld && !reached(plate.washProgress, kWashDurationSec)) {
+                // 只有按住 F 才推进；松开或离开只暂停，进度保留。
+                if (washHeld && !reached(plate.washProgress, washDuration_)) {
                     plate.washProgress += step;
-                    if (plate.washProgress > kWashDurationSec) {
-                        plate.washProgress = kWashDurationSec;
+                    if (plate.washProgress > washDuration_) {
+                        plate.washProgress = washDuration_;
                     }
                 }
                 break;
@@ -139,7 +141,7 @@ PlateResult PlateSystem::tryServe(PlateId id, FoodTag* outFoodTag) {
     }
     plate->foodTag = kEmptyFoodTag;  // 成功只消耗菜
     plate->state = PlateState::AwaitingReturn;
-    plate->returnTimer = kReturnDelaySec;
+    plate->returnTimer = returnDelay_;
     return PlateResult::Ok;
 }
 
@@ -148,11 +150,13 @@ PlateResult PlateSystem::tryBeginWash(PlateId id) {
     if (plate == nullptr) {
         return PlateResult::InvalidPlateId;
     }
-    if (sinkPlate_ != kInvalidPlateId) {
-        return PlateResult::SinkOccupied;  // 一次只洗一只
-    }
+    // 先判这只盘本身，再判水槽：
+    // 拿着净空盘站在已占用的水槽前，玩家该听到“这只盘不用洗”，而不是“水槽有人”。
     if (plate->state != PlateState::Dirty) {
         return PlateResult::PlateNotDirty;
+    }
+    if (sinkPlate_ != kInvalidPlateId) {
+        return PlateResult::SinkOccupied;  // 一次只洗一只
     }
     plate->state = PlateState::Washing;
     plate->washProgress = 0.0f;
@@ -165,10 +169,11 @@ PlateResult PlateSystem::tryFinishWash(PlateId id) {
     if (plate == nullptr) {
         return PlateResult::InvalidPlateId;
     }
-    if (plate->state != PlateState::Washing) {
+    // 必须正是水槽里那一只：状态对但水槽记录不符时一律拒绝，避免不变量被破坏后静默通过。
+    if (plate->state != PlateState::Washing || sinkPlate_ != id) {
         return PlateResult::PlateNotWashing;
     }
-    if (!reached(plate->washProgress, kWashDurationSec)) {
+    if (!reached(plate->washProgress, washDuration_)) {
         return PlateResult::WashNotFinished;  // 没洗满不能取走
     }
     plate->state = PlateState::Free;
@@ -209,6 +214,14 @@ float PlateSystem::washProgress(PlateId id) const {
 
 PlateId PlateSystem::sinkPlate() const {
     return sinkPlate_;
+}
+
+float PlateSystem::returnDelay() const {
+    return returnDelay_;
+}
+
+float PlateSystem::washDuration() const {
+    return washDuration_;
 }
 
 PlateResult PlateSystem::findFreePlate(PlateId* outId) const {

@@ -1,4 +1,9 @@
 #include "World/GameScene.h"
+#include "Gameplay/FoodSelfCheck.h"
+#include "Gameplay/FoodTypes.h"
+#include "Plates/PlateSelfCheck.h"
+#include "Plates/PlateSystem.h"
+#include <string>
 
 bool GameScene::init()
 {
@@ -7,8 +12,17 @@ bool GameScene::init()
         return false;
     }
 
+    const bool foodOk = nmk::RunFoodSelfCheck();
+    const bool platesOk = nmk::RunPlateSelfCheck();
+    CCLOG("Stage 1 - food: %s, plates: %s",
+          foodOk ? "PASS" : "FAIL", platesOk ? "PASS" : "FAIL");
+
+    std::string text = "Night Market - A";
+    text += foodOk ? "\nFood self-check: PASS" : "\nFood self-check: FAIL";
+    text += platesOk ? "\nPlate self-check: PASS" : "\nPlate self-check: FAIL";
+
     auto title = cocos2d::Label::createWithSystemFont(
-        "Night Market - A", "Arial", 28);
+        text, "Arial", 18);
     if (title == nullptr)
     {
         return false;

@@ -59,21 +59,21 @@ list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
      Classes/World/GameScene.cpp
+     Classes/Gameplay/FoodRules.cpp
+     Classes/Gameplay/FoodSelfCheck.cpp
+     Classes/Plates/PlateSystem.cpp
+     Classes/Plates/PlateSelfCheck.cpp
      )
 list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
      Classes/World/GameScene.h
-     )
-list(APPEND GAME_HEADER
      Classes/Gameplay/FoodTypes.h
      Classes/Gameplay/FoodRules.h
      Classes/Gameplay/FoodSlot.h
      Classes/Gameplay/FoodSelfCheck.h
-     )
-list(APPEND GAME_SOURCE
-     Classes/Gameplay/FoodRules.cpp
-     Classes/Gameplay/FoodSelfCheck.cpp
+     Classes/Plates/PlateSystem.h
+     Classes/Plates/PlateSelfCheck.h
      )
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml

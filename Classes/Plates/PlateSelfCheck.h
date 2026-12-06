@@ -1,4 +1,4 @@
-// Classes/Plates/PlateSelfCheck.h
+﻿// Classes/Plates/PlateSelfCheck.h
 // 盘子规则的小范围自检入口，和 B 的 nmk::RunFoodSelfCheck() 同一套约定：
 // A 的场景合并后在 GameScene::init() 里加一行 RunPlateSelfCheck() 就能看到结果，
 // 不需要为了验证盘子规则先去做界面。

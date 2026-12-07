@@ -1,0 +1,17 @@
+AI assistance for A's first-stage scene entry
+Date: 2026-12-06
+User request: implement the previously explained A scene entry.
+Adopted files:
+- Classes/World/GameScene.h
+- Classes/World/GameScene.cpp
+- CMakeLists.txt (source and header registration)
+- third_party/cocos-template/Classes/AppDelegate.cpp (startup scene)
+Codex drafted this scene entry. It initializes a Cocos Scene and displays
+"Night Market - A" in the center of the visible area.
+The responsible team member should understand Scene inheritance, init(),
+CREATE_FUNC, visible size/origin, Label, addChild and startup registration.
+Keep the original conversation for the course AI-use documentation.
+Validation evidence should be recorded after building and observing the window.
+Validation: scripts/build.ps1 completed with BUILD_OK on 2026-12-06. Launched using scripts/run.ps1 and visually observed Night Market - A at the center of the window. Changes are local on feat/a-scene-foundation.
+Integration assistance: resolved CMake source-list conflict while retaining A/B/C files; added startup self-check calls and visible PASS/FAIL results. See docs/checks/STAGE1.md for actual local validation. Teammate module authorship remains in their original commits.
+VS Code configuration assistance: enabled CMAKE_EXPORT_COMPILE_COMMANDS and added local ignored .vscode/c_cpp_properties.json pointing to the actual Debug database and MSVC. Build returned BUILD_OK. UI verification pending because Computer Use native pipe was unavailable.

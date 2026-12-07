@@ -14,3 +14,4 @@ Keep the original conversation for the course AI-use documentation.
 Validation evidence should be recorded after building and observing the window.
 Validation: scripts/build.ps1 completed with BUILD_OK on 2026-12-06. Launched using scripts/run.ps1 and visually observed Night Market - A at the center of the window. Changes are local on feat/a-scene-foundation.
 Integration assistance: resolved CMake source-list conflict while retaining A/B/C files; added startup self-check calls and visible PASS/FAIL results. See docs/checks/STAGE1.md for actual local validation. Teammate module authorship remains in their original commits.
+VS Code configuration assistance: enabled CMAKE_EXPORT_COMPILE_COMMANDS and added local ignored .vscode/c_cpp_properties.json pointing to the actual Debug database and MSVC. Build returned BUILD_OK. UI verification pending because Computer Use native pipe was unavailable.

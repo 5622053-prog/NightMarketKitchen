@@ -29,6 +29,9 @@ set(APP_NAME NightMarketKitchen)
 
 project(${APP_NAME})
 
+# Share the real compiler flags and include paths with code editors.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 if(XCODE)
     if(NOT DEFINED CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET)
         SET (CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET 8.0)

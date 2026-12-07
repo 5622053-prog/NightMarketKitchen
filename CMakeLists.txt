@@ -29,6 +29,9 @@ set(APP_NAME NightMarketKitchen)
 
 project(${APP_NAME})
 
+# Share the real compiler flags and include paths with code editors.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 if(XCODE)
     if(NOT DEFINED CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET)
         SET (CMAKE_XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET 8.0)
@@ -58,12 +61,23 @@ endif()
 list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
+     Classes/World/GameScene.cpp
+     Classes/Gameplay/FoodRules.cpp
+     Classes/Gameplay/FoodSelfCheck.cpp
+     Classes/Plates/PlateSystem.cpp
+     Classes/Plates/PlateSelfCheck.cpp
      )
 list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
+     Classes/World/GameScene.h
+     Classes/Gameplay/FoodTypes.h
+     Classes/Gameplay/FoodRules.h
+     Classes/Gameplay/FoodSlot.h
+     Classes/Gameplay/FoodSelfCheck.h
+     Classes/Plates/PlateSystem.h
+     Classes/Plates/PlateSelfCheck.h
      )
-
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml
     set(APP_NAME MyGame)
@@ -135,6 +149,10 @@ target_include_directories(${APP_NAME}
         PRIVATE third_party/cocos-template/Classes
         PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
 )
+
+if(MSVC)
+    target_compile_options(${APP_NAME} PRIVATE /utf-8)
+endif()
 
 # mark app resources
 setup_cocos_app_config(${APP_NAME})

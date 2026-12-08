@@ -273,6 +273,31 @@ PlateResult PlateSystem::findFreePlate(PlateId* outId) const {
     return PlateResult::NoFreePlate;
 }
 
+PlateResult PlateSystem::canPickUp(PlateId id) const {
+    if (!isValidId(id)) {
+        return PlateResult::InvalidPlateId;
+    }
+    // 只看“干净且空”，不看位置：盘可能已被玩家拿在手里或放在桌上。
+    return plates_[id].state == PlateState::Free ? PlateResult::Ok : PlateResult::PlateNotFree;
+}
+
+PlateResult PlateSystem::pickFromRack(const PlateId* rackPlateIds, std::size_t count, PlateId* outId) const {
+    if (rackPlateIds == nullptr || count == 0) {
+        return PlateResult::NoFreePlate;  // 盘架上没有候选，等于没有可发的盘
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const PlateId id = rackPlateIds[i];
+        // 候选由 A 的位置记录生成，仍要防越界和“候选里混进了不干净的盘”。
+        if (canPickUp(id) == PlateResult::Ok) {
+            if (outId != nullptr) {
+                *outId = id;
+            }
+            return PlateResult::Ok;
+        }
+    }
+    return PlateResult::NoFreePlate;
+}
+
 std::size_t PlateSystem::countInState(PlateState state) const {
     std::size_t count = 0;
     for (const Plate& plate : plates_) {

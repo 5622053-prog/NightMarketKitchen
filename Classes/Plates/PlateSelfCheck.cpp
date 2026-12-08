@@ -3,6 +3,7 @@
 // 加上“失败一律原状保留”“总数恒等于 N”“盘数由关卡配置”“时长由关卡配置”。
 // 另外覆盖双拼：同一只盘逐件加入、两件齐才算装完、交单时两件一起消耗
 // （这是 B 在 PR 里提的问题：一盘只能装一件的话，双拼就放不下第二件）。
+// 阶段 2 追加领盘检查：canPickUp 与 pickFromRack，证明“净空 ≠ 还在盘架”。
 //
 // 依据：最终要求/夜市游戏_六阶段小组协作任务单.pdf 阶段 1（C：实际运行固定盘数、回收、洗盘、重置检查）
 //      最终要求/双地图设计与三人分工(1).pdf 第 6 页（固定数量的盘与洗盘、加熟菜/退回/洗净）
@@ -379,6 +380,45 @@ bool RunPlateSelfCheck() {
     check(combo.tryAddItem(kPlateCount, 806) == PlateResult::InvalidPlateId,
           "case18 an id beyond the last plate is refused");
     checkTotal(combo, "case18 combo");
+
+    // ---- 19. 阶段 2：领盘检查与从盘架发盘（位置由 A 维护，C 只判干净） ----
+    PlateSystem rack;
+    const PlateId allFour[4] = {0, 1, 2, 3};
+    PlateId picked = kInvalidPlateId;
+    check(rack.canPickUp(0) == PlateResult::Ok, "case19 a clean plate on the rack can be picked up");
+    check(rack.canPickUp(kPlateCount) == PlateResult::InvalidPlateId,
+          "case19 an id beyond the last plate cannot be picked up");
+    check(rack.tryPlate(0, 901) == PlateResult::Ok, "case19 plate 0 loaded for pickup test");
+    check(rack.canPickUp(0) == PlateResult::PlateNotFree,
+          "case19 a loaded plate cannot be picked up");
+    check(rack.pickFromRack(allFour, 4, &picked) == PlateResult::Ok && picked == 1,
+          "case19 pickFromRack skips the loaded plate and returns plate 1");
+    check(rack.pickFromRack(allFour, 4, nullptr) == PlateResult::Ok,
+          "case19 pickFromRack tolerates a null out pointer");
+    const PlateId onlyLoaded[1] = {0};
+    check(rack.pickFromRack(onlyLoaded, 1, &picked) == PlateResult::NoFreePlate,
+          "case19 no clean plate in the candidate list means NoFreePlate");
+    check(rack.pickFromRack(nullptr, 3, &picked) == PlateResult::NoFreePlate &&
+              rack.pickFromRack(allFour, 0, &picked) == PlateResult::NoFreePlate,
+          "case19 an empty candidate list means NoFreePlate");
+    const PlateId withBadId[3] = {99, 0, 2};
+    check(rack.pickFromRack(withBadId, 3, &picked) == PlateResult::Ok && picked == 2,
+          "case19 pickFromRack skips an out-of-range candidate");
+    check(rack.state(2) == PlateState::Free && rack.itemCount(2) == 0u,
+          "case19 picking a plate does not change its state or content");
+    checkTotal(rack, "case19 rack");
+
+    // A 已经把一只净盘拿在手里时，C 并不知道：Free 不等于“还在盘架”。
+    PlateSystem held(2);
+    check(held.findFreePlate(&picked) == PlateResult::Ok && picked == 0,
+          "case19 findFreePlate still returns a plate that A already took");
+    const PlateId rackOnlyOne[1] = {1};
+    check(held.pickFromRack(rackOnlyOne, 1, &picked) == PlateResult::Ok && picked == 1,
+          "case19 pickFromRack only issues plates still on the rack");
+    const PlateId heldList[2] = {0, 1};
+    check(held.pickFromRack(heldList, 2, &picked) == PlateResult::Ok && picked == 0,
+          "case19 a held plate put back in the candidate list would be issued again");
+    checkTotal(held, "case19 held plate");
 
     std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
     if (g_failures == 0) {

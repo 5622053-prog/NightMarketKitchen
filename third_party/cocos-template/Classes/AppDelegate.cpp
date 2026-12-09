@@ -34,8 +34,10 @@ using namespace cocos2d::experimental;
 
 USING_NS_CC;
 
-static cocos2d::Size designResolutionSize = cocos2d::Size(480, 320);
-static cocos2d::Size smallResolutionSize = cocos2d::Size(480, 320);
+// === [本步修改：将窗口与设计分辨率放大到 960x640] begin ===
+static cocos2d::Size designResolutionSize = cocos2d::Size(960, 640);
+static cocos2d::Size smallResolutionSize = cocos2d::Size(960, 640);
+// === [本步修改：将窗口与设计分辨率放大到 960x640] end ===
 static cocos2d::Size mediumResolutionSize = cocos2d::Size(1024, 768);
 static cocos2d::Size largeResolutionSize = cocos2d::Size(2048, 1536);
 

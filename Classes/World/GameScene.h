@@ -2,11 +2,9 @@
 
 #include "cocos2d.h"
 #include <vector>
-// === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
 #include "Gameplay/EggCrate.h"
 #include "Gameplay/EmptyTable.h"
 #include "Plates/PlateSystem.h"
-// === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
 class GameScene : public cocos2d::Scene
 {
@@ -20,7 +18,6 @@ private:
     void setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed);
     bool canMoveTo(float centerX, float centerY) const;
 
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     enum class StationKind
     {
         EggCrate = 0,
@@ -53,11 +50,13 @@ private:
     int findTargetStation() const;
     void updateHighlight();
     void handleInteract();
+    // === [本步新增：防止手满无处放] begin ===
+    bool hasEmptyTable() const;
+    // === [本步新增：防止手满无处放] end ===
     void interactWithEggCrate();
     void interactWithPlateRack();
     void interactWithEmptyTable(int tableIndex);
     void refreshVisuals();
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
     static constexpr float kPlayerHalfSize = 18.0f;
 
@@ -70,7 +69,6 @@ private:
     bool moveUp_ = false;
     bool moveDown_ = false;
 
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     cocos2d::Vec2 facing_ = cocos2d::Vec2(0.0f, 1.0f);
     cocos2d::DrawNode *facingMarker_ = nullptr;
     cocos2d::DrawNode *highlightNode_ = nullptr;
@@ -95,5 +93,4 @@ private:
     nmk::PlateSystem plateSystem_;
     std::vector<PlateLocation> plateLocations_;
     std::string feedbackText_ = "Walk with WASD, face a station, press E to interact.";
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 };

@@ -69,7 +69,7 @@ enum class DishId
 // 交给盘子系统的食物编号 与 C 的 PlateSystem.h 一致
 using FoodTag = std::uint32_t;
 
-// 盘里没菜时使用的编号 与 C 的 kEmptyFoodTag 一致
+// 盘里没菜时使用的编号 必须为 0 C 用 FoodTag{} 判断
 constexpr FoodTag kEmptyFoodTag = 0;
 
 // 把菜品和熟度编码成盘子系统用的编号 dish 为 None 时返回 kEmptyFoodTag
@@ -138,14 +138,17 @@ inline bool operator!=(const Item& a, const Item& b)
     return !(a == b);
 }
 
-// 槽位操作结果 只有 Ok 会改变槽位内容
+// 食材操作结果 只有 Ok 会改变物品或槽位内容
 enum class FoodResult
 {
     Ok = 0,
     SlotOccupied,
     SlotEmpty,
     NoItemToPut,
-    ReceiverOccupied
+    ReceiverOccupied,
+    InvalidFood,
+    NotReadyToPlate,
+    BurntFood
 };
 
 // 返回结果的英文名 供日志使用
@@ -163,6 +166,12 @@ inline const char* ToString(FoodResult result)
         return "NoItemToPut";
     case FoodResult::ReceiverOccupied:
         return "ReceiverOccupied";
+    case FoodResult::InvalidFood:
+        return "InvalidFood";
+    case FoodResult::NotReadyToPlate:
+        return "NotReadyToPlate";
+    case FoodResult::BurntFood:
+        return "BurntFood";
     }
     return "Unknown";
 }

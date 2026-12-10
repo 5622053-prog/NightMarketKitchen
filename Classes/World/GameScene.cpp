@@ -1,777 +1,1609 @@
-// === [本步新增：A与B/C对接的中文讲解注释] begin ===
-// 【实际运行路线】本轮只添加教学注释，不改变游戏代码的执行逻辑。
-// ① AppDelegate.cpp 调用 GameScene::create()，Cocos 在创建场景时调用本文件的 init()。
-// ② init() 准备数据、画面和按键回调；scheduleUpdate() 让引擎以后每帧调用 update(dt)。
-// ③ 按 WASD → setMoveKey() 记录按键状态 → update() 计算移动，并通过 canMoveTo() 检查碰撞。
-// ④ update() 用 findTargetStation() 选择靠近且面向的工位，updateHighlight() 画出黄色框。
-// ⑤ 按 E → handleInteract() → 根据工位调用取蛋、拿盘或桌面取放函数。
-// ⑥ A 调用 B/C 的规则函数 → 检查成功/失败 → 更新手持与位置数据 → refreshVisuals() 更新画面。
-// 建议先追踪取蛋这条线：init → 按 E 的回调 → handleInteract → interactWithEggCrate → refreshVisuals。
-// 再看 interactWithEmptyTable（B 的食材桌面）和 interactWithPlateRack（C 的盘子筛选）。
-// 函数写在文件下方也能被调用；调用结束后会返回调用处，继续执行后面的语句。
-// 语法速查：GameScene::函数名 表示定义这个类的成员函数；nmk::类型/函数 表示团队命名空间中的名字。
-// 对象.方法() 直接访问对象；指针->方法() 通过指针访问对象；= 是赋值，== 是比较，!= 是不等于。
-// const 局部变量初始化后不能重新赋值；void 函数不返回值；bool 函数用 true/false 表示判断结果。
-// nmk::ToString(result) 是团队提供的“结果枚举转文字”函数，std::to_string(数字) 是标准库的“数字转文字”。
+// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] begin ===
+#include "World/GameScene.h"
 
-#include "World/GameScene.h" // 引入 A 场景的类声明；#include 是编译时展开，不是运行时调用
-#include "Gameplay/FoodSelfCheck.h" // B 的食材自检函数声明
-#include "Gameplay/FoodTypes.h" // B 的 Item、FoodResult 等物品类型和结果枚举
-#include "Gameplay/PickupSelfCheck.h" // B 的取放自检函数声明
-#include <algorithm> // C++ 标准库：本文件使用 std::min/std::max 夹住坐标
-#include <cmath> // C++ 数学库头文件；保留现有包含，本轮不修改逻辑
-#include <limits> // C++ 数值范围工具，选最近工位时用到最大的 float
-#include "Plates/PlateSelfCheck.h" // C 的餐盘自检函数声明
-#include "Plates/PlateSystem.h" // C 的 PlateSystem、PlateId 和 PlateResult
-#include <string> // C++ 字符串 std::string 和数字转文字 std::to_string
+#include "Gameplay/FoodRules.h"
+#include "Gameplay/FoodSelfCheck.h"
+#include "Gameplay/FoodTypes.h"
+#include "Gameplay/FriedEggSelfCheck.h"
+#include "Gameplay/PickupSelfCheck.h"
+#include "Plates/PlateSelfCheck.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 
-// 【1 开局】由 Cocos 创建场景时调用。先初始化，再登记事件；本函数不会每帧执行。
+namespace
+{
+constexpr unsigned short kWorldMask = static_cast<unsigned short>(cocos2d::CameraFlag::USER1);
+constexpr float kPlayerSpeed = 2.8f;
+
+// 统一从 stall/*.c3t 创建轻量 3D 模型并设置位置、缩放、颜色与 3D 摄像机掩码
+cocos2d::Sprite3D* CreateShape(cocos2d::Node* parent,
+                                bool round,
+                                const cocos2d::Vec3& position,
+                                const cocos2d::Vec3& scale,
+                                const cocos2d::Color3B& tint)
+{
+    auto* sprite = cocos2d::Sprite3D::create(round ? "stall/round.c3t" : "stall/block.c3t");
+    if (sprite == nullptr)
+    {
+        return nullptr;
+    }
+    sprite->setPosition3D(position);
+    sprite->setScaleX(scale.x);
+    sprite->setScaleY(scale.y);
+    sprite->setScaleZ(scale.z);
+    sprite->setColor(tint);
+    if (parent != nullptr)
+    {
+        parent->addChild(sprite);
+    }
+    sprite->setCameraMask(kWorldMask);
+    return sprite;
+}
+
+// 统一将 B 的 Item 转成简明英文名，供手持、桌面与锅提示共用
+std::string DescribeFoodItem(const nmk::Item& item)
+{
+    if (item.IsEmpty())
+    {
+        return "Empty";
+    }
+    if (item.kind == nmk::Item::Kind::Dish && item.dish == nmk::DishId::FriedEgg)
+    {
+        return "Fried Egg";
+    }
+    if (item.kind == nmk::Item::Kind::Piece && item.count >= 1 &&
+        item.parts[0].id == nmk::IngredientId::Egg)
+    {
+        const nmk::FoodPiece& p = item.parts[0];
+        if (p.cook == nmk::CookState::Burnt)
+        {
+            return "Burnt Egg";
+        }
+        if (p.cook == nmk::CookState::Cooked)
+        {
+            return "Cooked Egg";
+        }
+        if (p.heatSeconds > 0.05f)
+        {
+            return "Half-Cooked Egg";
+        }
+        return "Raw Egg";
+    }
+    return "Food";
+}
+
+// 统一按食材熟度返回 3D 模型着色：生白/半熟淡黄/熟金黄/焦炭黑
+cocos2d::Color3B ColorForFoodItem(const nmk::Item& item)
+{
+    if (item.kind == nmk::Item::Kind::Dish)
+    {
+        return cocos2d::Color3B(255, 204, 64);
+    }
+    if (item.count >= 1)
+    {
+        const nmk::FoodPiece& p = item.parts[0];
+        if (p.cook == nmk::CookState::Burnt)
+        {
+            return cocos2d::Color3B(48, 40, 38);
+        }
+        if (p.cook == nmk::CookState::Cooked)
+        {
+            return cocos2d::Color3B(255, 200, 60);
+        }
+        if (p.heatSeconds > 0.05f)
+        {
+            return cocos2d::Color3B(248, 224, 148);
+        }
+    }
+    return cocos2d::Color3B(255, 244, 214);
+}
+
+// 按 C 的 PlateSystem 状态返回盘子描述
+std::string DescribePlate(nmk::PlateId id, const nmk::PlateSystem& plates)
+{
+    if (!plates.isValidId(id))
+    {
+        return "Invalid Plate";
+    }
+    const nmk::PlateState state = plates.state(id);
+    const std::string suffix = "#" + std::to_string(id);
+    switch (state)
+    {
+    case nmk::PlateState::Free:
+        return "Clean Plate " + suffix;
+    case nmk::PlateState::Loaded:
+        if (plates.itemCount(id) == 1 &&
+            plates.item(id, 0) == nmk::MakeTag(nmk::DishId::FriedEgg, nmk::CookState::Cooked))
+        {
+            return "Fried Egg Plate " + suffix;
+        }
+        return "Loaded Plate " + suffix;
+    case nmk::PlateState::AwaitingReturn:
+        return "Returning Plate " + suffix;
+    case nmk::PlateState::Dirty:
+        return "Dirty Plate " + suffix;
+    case nmk::PlateState::Washing:
+        return "Washing Plate " + suffix;
+    }
+    return "Plate " + suffix;
+}
+
+// 按盘子状态决定 3D 盘体颜色（净盘洁白 / 脏盘或洗中灰褐）
+cocos2d::Color3B ColorForPlate(nmk::PlateId id, const nmk::PlateSystem& plates)
+{
+    const nmk::PlateState state = plates.state(id);
+    if (state == nmk::PlateState::Dirty || state == nmk::PlateState::Washing)
+    {
+        return cocos2d::Color3B(156, 134, 98);
+    }
+    return cocos2d::Color3B(240, 238, 216);
+}
+
+bool HasFriedEggOnPlate(nmk::PlateId id, const nmk::PlateSystem& plates)
+{
+    return plates.isValidId(id) &&
+           plates.state(id) == nmk::PlateState::Loaded &&
+           plates.itemCount(id) == 1 &&
+           plates.item(id, 0) == nmk::MakeTag(nmk::DishId::FriedEgg, nmk::CookState::Cooked);
+}
+
+std::string FormatTenths(float seconds)
+{
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.1f", seconds);
+    return std::string(buf);
+}
+} // namespace
+
 bool GameScene::init()
 {
-    if (!cocos2d::Scene::init()) // 先调用基类的初始化；! 表示取反，因此失败时进入分支
+    if (!cocos2d::Scene::init())
     {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
+        return false;
     }
 
-    const bool foodOk = nmk::RunFoodSelfCheck(); // 运行 B 的食材自检，把成功/失败保存在局部只读布尔变量中
-    const bool platesOk = nmk::RunPlateSelfCheck(); // 运行 C 的餐盘自检；自检使用自己的测试对象，不给玩家发盘
-    const bool pickupOk = nmk::RunPickupSelfCheck(); // 运行 B 的取放自检，检查桌面/鸡蛋箱等规则
-    CCLOG("Stage 2 - food: %s, plates: %s, pickup: %s", // Cocos 日志；三个 %s 分别由后面三个字符串填入
-          foodOk ? "PASS" : "FAIL", // 条件 ? 真时的值 : 假时的值；把食材自检结果转为文字
-          platesOk ? "PASS" : "FAIL", // 把餐盘自检结果转为文字
-          pickupOk ? "PASS" : "FAIL"); // 把取放自检结果转为文字，并结束 CCLOG 调用
+    // 1. 开局运行四项规则自检，确保 A/B/C 接口基线通过
+    const bool foodOk = nmk::RunFoodSelfCheck();
+    const bool platesOk = nmk::RunPlateSelfCheck();
+    const bool pickupOk = nmk::RunPickupSelfCheck();
+    const bool cookingOk = nmk::RunFriedEggSelfCheck();
+    CCLOG("Stage 3 - food: %s, plates: %s, pickup: %s, cooking: %s",
+          foodOk ? "PASS" : "FAIL",
+          platesOk ? "PASS" : "FAIL",
+          pickupOk ? "PASS" : "FAIL",
+          cookingOk ? "PASS" : "FAIL");
 
-    std::string text = "Night Market - A (Stage 2)"; // 准备标题字符串；这是局部变量，不是持久的场景成员
-    text += foodOk ? "\nFood: PASS" : "\nFood: FAIL"; // += 把结果文字接到末尾；\n 表示换行
-    text += platesOk ? " | Plate: PASS" : " | Plate: FAIL"; // 接上餐盘自检结果
-    text += pickupOk ? " | Pickup: PASS" : " | Pickup: FAIL"; // 接上取放自检结果
+    selfCheckSummary_ = "Checks | Food:" + std::string(foodOk ? "PASS" : "FAIL") +
+                        " Plate:" + std::string(platesOk ? "PASS" : "FAIL") +
+                        " Pickup:" + std::string(pickupOk ? "PASS" : "FAIL") +
+                        " Cook:" + std::string(cookingOk ? "PASS" : "FAIL");
 
-    auto title = cocos2d::Label::createWithSystemFont( // Cocos 创建文字节点；auto 让编译器推导返回的指针类型
-        text, "Arial", 18); // 文字内容、系统字体名、字号 18，都是上一行函数的实参
-    if (title == nullptr) // 创建失败则没有有效节点，不能继续调用它的方法
+    // 2. 初始化地图数据与 3D / 2D 视图层
+    stations_ = nmk::BuildLevel1Stations();
+    const auto visibleSize = cocos2d::Director::getInstance()->getVisibleSize();
+    if (!buildWorldVisuals(visibleSize) || !buildHudVisuals(visibleSize))
     {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
+        return false;
     }
 
-    const auto size = cocos2d::Director::getInstance()->getVisibleSize(); // 向 Cocos 管理器查询可见区域宽高；-> 通过指针访问方法
-    const auto origin = cocos2d::Director::getInstance()->getVisibleOrigin(); // 查询可见区域原点，后面的布局以它作为偏移
-    title->setPosition(origin.x + size.width / 2, // 把标题放在水平方向的中间；第一个实参是 x 坐标
-                       origin.y + size.height - 36.0f); // 标题的 y 坐标，距离可见区域顶部 36
-    addChild(title, 3); // 把标题加入当前场景；绘制层级 3，高于本场景的地板/角色
-
-    floorRect_ = cocos2d::Rect(origin.x + 60.0f, // 定义地板矩形；Rect 的四个参数依次是左下角 x、y、宽、高
-                               origin.y + 72.0f, // 地板左下角 y
-                               size.width - 120.0f, // 地板宽度，左右各留出 60
-                               size.height - 144.0f); // 地板高度，上下各留出 72
-
-    auto sceneMap = cocos2d::DrawNode::create(); // 创建画地板、墙和台子的绘图节点
-    if (sceneMap == nullptr) // 如果创建失败，退出初始化
+    // 3. 注册键盘监听（WASD 移动，E 单次防连发，F 长按洗盘，R 重开）
+    auto* keyboard = cocos2d::EventListenerKeyboard::create();
+    if (keyboard == nullptr)
     {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
+        return false;
     }
 
-    const cocos2d::Vec2 floorMin(floorRect_.getMinX(), floorRect_.getMinY()); // 用地板左下角构造二维坐标；Vec2 来自 Cocos
-    const cocos2d::Vec2 floorMax(floorRect_.getMaxX(), floorRect_.getMaxY()); // 用地板右上角构造二维坐标
-    sceneMap->drawSolidRect(floorMin, floorMax, // 用两个对角点画实心地板；颜色在下一行
-                            cocos2d::Color4F(0.18f, 0.17f, 0.16f, 1.0f)); // RGBA 浮点颜色，前三项为红绿蓝，最后一项 1 表示不透明
-    sceneMap->drawRect(floorMin, floorMax, // 为地板画轮廓线
-                       cocos2d::Color4F(0.48f, 0.44f, 0.38f, 1.0f)); // 地板轮廓的颜色
-
-    obstacles_.clear(); // 清空碰撞矩形数组，随后重新登记墙和所有工位
-    const cocos2d::Rect wallRect(origin.x + 140.0f, origin.y + 420.0f, 180.0f, 36.0f); // 这堵墙的左下角位置和宽高
-    obstacles_.push_back(wallRect); // push_back 将墙矩形加入障碍数组，让 canMoveTo() 检查它
-
-    sceneMap->drawSolidRect( // 开始绘制墙的实心矩形，下面依次提供两个对角点和颜色
-        cocos2d::Vec2(wallRect.getMinX(), wallRect.getMinY()), // 墙的左下角
-        cocos2d::Vec2(wallRect.getMaxX(), wallRect.getMaxY()), // 墙的右上角
-        cocos2d::Color4F(0.42f, 0.42f, 0.46f, 1.0f)); // 墙的填充色
-    sceneMap->drawRect( // 开始绘制墙的轮廓
-        cocos2d::Vec2(wallRect.getMinX(), wallRect.getMinY()), // 墙的左下角
-        cocos2d::Vec2(wallRect.getMaxX(), wallRect.getMaxY()), // 墙的右上角
-        cocos2d::Color4F(0.65f, 0.65f, 0.70f, 1.0f)); // 墙的轮廓色
-
-    auto wallLabel = cocos2d::Label::createWithSystemFont("Wall", "Arial", 16); // 创建墙的说明文字
-    if (wallLabel != nullptr) // 节点存在才设置位置和加入场景；!= 表示不等于
+    keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
-        wallLabel->setPosition(wallRect.getMidX(), wallRect.getMidY()); // 放在墙矩形的中心
-        addChild(wallLabel, 1); // 将墙说明文字加入场景
-    }
-
-    // 【1.1 数据开局】A 建立 B 的桌面对象、重置 C 的餐盘系统，并清空自己的手持和位置记录。
-    stations_.clear(); // 清空工位数组，下面重新登记鸡蛋箱、两张桌和盘架
-    emptyTables_.assign(2, nmk::EmptyTable{}); // A→B：assign(数量,初值)，建立两张没有食物的桌面；{} 默认构造对象
-    tablePlateIds_.assign(2, nmk::kInvalidPlateId); // A：两张桌上的盘号起初都无效，表示没有盘子
-    tableItemLabels_.clear(); // 清空“每张桌子的文字节点”数组，后面创建时再填入
-    plateSystem_.reset(); // A→C：把餐盘系统恢复开局状态
-    plateLocations_.assign(plateSystem_.plateCount(), PlateLocation::OnRack); // A 向 C 查询总盘数，再把每只盘子的位置记录为盘架
-    handKind_ = HandKind::None; // A：手持类别改为空手；具体物品数据须在相关语句中同步清理
-    heldFood_ = nmk::Item{}; // A：把手中的食物设为空；放桌时只在 B 确认成功后清手，避免丢失物品
-    heldPlateId_ = nmk::kInvalidPlateId; // A：手中不再记录任何盘子编号
-
-    // 【1.2 工位布局】这些 Station 只描述位置/类型；食材和盘子的真实数据在上面的对象中。
-    const Station eggStation{ // 用花括号按 Station 的成员声明顺序初始化鸡蛋箱工位
-        StationKind::EggCrate, // 工位类型：鸡蛋箱；StationKind:: 表示取该枚举中的选项
-        cocos2d::Rect(origin.x + 150.0f, origin.y + 220.0f, 84.0f, 84.0f), // 鸡蛋箱的矩形区域，大小 84×84
-        -1, // 非桌面工位，没有对应的 emptyTables_ 下标
-        "Egg Crate" // 鸡蛋箱显示名字
-    };
-    const Station table1Station{ // 初始化第一张桌子的工位数据
-        StationKind::EmptyTable, // 工位类型：桌面
-        cocos2d::Rect(origin.x + 400.0f, origin.y + 370.0f, 84.0f, 84.0f), // 第一张桌子的矩形区域
-        0, // 对应 emptyTables_[0] 和 tablePlateIds_[0]，数组下标从 0 开始
-        "Table 1" // 玩家看到的桌名为 Table 1，下标仍为 0
-    };
-    const Station table2Station{ // 初始化第二张桌子的工位数据
-        StationKind::EmptyTable, // 工位类型：桌面
-        cocos2d::Rect(origin.x + 500.0f, origin.y + 370.0f, 84.0f, 84.0f), // 第二张桌子的矩形区域
-        1, // 对应下标 1，也就是第二张桌子
-        "Table 2" // 第二张桌子的显示名字
-    };
-    const Station rackStation{ // 初始化盘架工位数据；它不直接保存盘子内容，盘号位置另行记录
-        StationKind::PlateRack, // 工位类型：盘架
-        cocos2d::Rect(origin.x + 720.0f, origin.y + 220.0f, 84.0f, 84.0f), // 盘架的矩形区域
-        -1, // 非桌面工位，没有对应的 emptyTables_ 下标
-        "Plate Rack" // 盘架显示名字
-    };
-
-    stations_.push_back(eggStation); // 加入工位数组，此处成为工位下标 0
-    stations_.push_back(table1Station); // 成为工位下标 1，但其 tableIndex 为 0；两种编号不要混淆
-    stations_.push_back(table2Station); // 成为工位下标 2，其 tableIndex 为 1
-    stations_.push_back(rackStation); // 成为工位下标 3
-
-    // 【工位遍历】初始化时画工位；refreshVisuals 中则读取工位位置来画桌面物品。
-    for (const auto &station : stations_) // 范围 for 逐个读取工位；auto 推导类型，& 避免复制，const 禁止通过它修改
-    {
-        obstacles_.push_back(station.rect); // 把每个工位也加入碰撞障碍，角色不能穿过它
-
-        cocos2d::Color4F fillColor(0.72f, 0.49f, 0.26f, 1.0f); // 工位默认填充色：棕色桌面
-        cocos2d::Color4F borderColor(0.90f, 0.72f, 0.48f, 1.0f); // 工位默认边框色
-        if (station.kind == StationKind::EggCrate) // 如果是鸡蛋箱，用下面的颜色区分
+        setMoveKey(key, true);
+        if (key == cocos2d::EventKeyboard::KeyCode::KEY_E && !interactKeyDown_)
         {
-            fillColor = cocos2d::Color4F(0.76f, 0.64f, 0.22f, 1.0f); // 鸡蛋箱填充色
-            borderColor = cocos2d::Color4F(0.96f, 0.86f, 0.42f, 1.0f); // 鸡蛋箱边框色
+            interactKeyDown_ = true;
+            handleInteract();
         }
-        else if (station.kind == StationKind::PlateRack) // 否则若是盘架，使用蓝色；else if 只在之前分支未命中时判断
+        else if (key == cocos2d::EventKeyboard::KeyCode::KEY_F)
         {
-            fillColor = cocos2d::Color4F(0.28f, 0.50f, 0.68f, 1.0f); // 盘架填充色
-            borderColor = cocos2d::Color4F(0.54f, 0.78f, 0.96f, 1.0f); // 盘架边框色
+            washKeyDown_ = true;
         }
-
-        const cocos2d::Vec2 sMin(station.rect.getMinX(), station.rect.getMinY()); // 当前工位左下角
-        const cocos2d::Vec2 sMax(station.rect.getMaxX(), station.rect.getMaxY()); // 当前工位右上角
-        sceneMap->drawSolidRect(sMin, sMax, fillColor); // 画出工位的实心矩形
-        sceneMap->drawRect(sMin, sMax, borderColor); // 画出工位的边框
-
-        auto nameLabel = cocos2d::Label::createWithSystemFont(station.label, "Arial", 14); // 用工位名字创建文字节点
-        if (nameLabel != nullptr) // 节点创建成功才操作它
+        else if (key == cocos2d::EventKeyboard::KeyCode::KEY_R && !resetKeyDown_)
         {
-            nameLabel->setPosition(station.rect.getMidX(), station.rect.getMaxY() - 14.0f); // 名字放在工位上部居中
-            addChild(nameLabel, 2); // 将工位名字加入当前场景，层级为 2
-        }
-
-        if (station.kind == StationKind::EmptyTable) // 每张桌子需要额外的“桌上有什么”文字
-        {
-            auto itemLabel = cocos2d::Label::createWithSystemFont("Empty", "Arial", 13); // 桌面初始显示 Empty，之后由 refreshVisuals() 更新
-            if (itemLabel != nullptr) // 桌面文字节点创建成功
-            {
-                itemLabel->setPosition(station.rect.getMidX(), station.rect.getMinY() + 24.0f); // 放在桌子下部居中
-                addChild(itemLabel, 2); // 加入场景才能显示
-                tableItemLabels_.push_back(itemLabel); // 保存文字节点指针，后面按桌号更新文字
-            }
-        }
-        else if (station.kind == StationKind::PlateRack) // 否则若是盘架，使用蓝色；else if 只在之前分支未命中时判断
-        {
-            rackLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 12); // 创建盘架剩余盘号的文字，先留空
-            if (rackLabel_ != nullptr) // 盘架文字节点存在才进行设置或刷新
-            {
-                rackLabel_->setPosition(station.rect.getMidX(), station.rect.getMinY() + 24.0f); // 设置盘架文字位置
-                addChild(rackLabel_, 2); // 将盘架文字加入场景
-            }
-        }
-    }
-
-    addChild(sceneMap, 0); // 地图放在绘制层级 0，位于角色和界面后方
-
-    // 【1.3 显示节点】地图、角色、朝向、高亮和物品分层；更新局部显示时不必重建整个场景。
-    highlightNode_ = cocos2d::DrawNode::create(); // 创建专用高亮绘图层，避免清高亮时擦掉地图
-    if (highlightNode_ == nullptr) // 高亮层创建失败则初始化失败
-    {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
-    }
-    addChild(highlightNode_, 2); // 高亮框绘制层级 2
-
-    itemsNode_ = cocos2d::DrawNode::create(); // 创建专用桌面物品绘图层，物品刷新时可单独清空重画
-    if (itemsNode_ == nullptr) // 物品层创建失败则初始化失败
-    {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
-    }
-    addChild(itemsNode_, 2); // 物品绘制层级 2
-
-    player_ = cocos2d::DrawNode::create(); // 给头文件中的成员 player_ 赋值，不能另写 auto player_ 遮住这个成员
-    if (player_ == nullptr) // 角色节点创建失败则停止初始化
-    {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
-    }
-
-    player_->drawSolidRect( // 在角色自身的局部坐标中画绿色方块
-        cocos2d::Vec2(-kPlayerHalfSize, -kPlayerHalfSize), // 角色方块的局部左下角 (-18,-18)
-        cocos2d::Vec2(kPlayerHalfSize, kPlayerHalfSize), // 角色方块的局部右上角 (18,18)
-        cocos2d::Color4F::GREEN); // 使用 Cocos 预定义绿色
-    player_->setPosition(origin.x + 492.0f, // 设置角色在场景中的初始 x 坐标
-                         origin.y + 160.0f); // 设置角色初始 y 坐标；与角色内部绘图用的局部坐标不同
-    addChild(player_, 1); // 将角色加入场景；角色层级 1
-
-    facingMarker_ = cocos2d::DrawNode::create(); // 创建朝向小方块
-    if (facingMarker_ == nullptr) // 朝向节点创建失败则停止初始化
-    {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
-    }
-    facingMarker_->drawSolidRect( // 在朝向节点内部画黄色小方块
-        cocos2d::Vec2(-5.0f, -5.0f), // 黄色块的左下角
-        cocos2d::Vec2(5.0f, 5.0f), // 黄色块的右上角，整体大小 10×10
-        cocos2d::Color4F::YELLOW); // 使用 Cocos 预定义黄色
-    facingMarker_->setPosition(facing_ * (kPlayerHalfSize - 4.0f)); // 用朝向向量乘距离，将黄色块放在角色朝向的一侧
-    player_->addChild(facingMarker_, 1); // 把黄色块挂在角色下面，角色移动时它会跟随
-
-    handItemLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 12); // 创建角色头顶的物品说明文字
-    if (handItemLabel_ != nullptr) // 手持文字存在才调用其方法
-    {
-        handItemLabel_->setPosition(0.0f, kPlayerHalfSize + 12.0f); // 相对于角色中心，向上移到角色头顶
-        player_->addChild(handItemLabel_, 2); // 作为角色子节点，文字会随角色移动
-    }
-
-    handStatusLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 16); // 创建底部的手持和目标状态文字
-    if (handStatusLabel_ != nullptr) // 底部状态文字存在才操作
-    {
-        handStatusLabel_->setPosition(origin.x + size.width / 2, origin.y + 44.0f); // 底部状态文字放在水平中间、距底部 44 的位置
-        addChild(handStatusLabel_, 3); // 界面层级 3，显示在地图和角色上方
-    }
-
-    feedbackLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 15); // 创建最近一次操作成功/失败的反馈文字
-    if (feedbackLabel_ != nullptr) // 反馈文字存在才设置或更新
-    {
-        feedbackLabel_->setColor(cocos2d::Color3B(255, 230, 120)); // 文字 RGB 颜色用 0~255 的整数；不同于 Color4F 的 0~1 浮点颜色
-        feedbackLabel_->setPosition(origin.x + size.width / 2, origin.y + 18.0f); // 反馈文字放在底部更靠下的位置
-        addChild(feedbackLabel_, 3); // 加入界面层
-    }
-
-    // 【1.4 登记事件】这里保存按键后要执行的函数；并不是 init() 当场执行取蛋/拿盘。
-    auto keyboard = cocos2d::EventListenerKeyboard::create(); // 创建 Cocos 键盘监听器；它负责接收按下和松开事件
-    if (keyboard == nullptr) // 监听器创建失败就不能完成本次初始化
-    {
-        return false; // 初始化失败，把 false 返回 Cocos，不继续创建这个场景
-    }
-
-    // 【按下】lambda 匿名函数：[this] 捕获场景指针；后面的花括号是事件到来时执行的函数体。
-    keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*) // 登记按下回调；[this] 允许访问当前场景成员；key 是按键编号；未命名 Event* 参数本次不用
-    {
-        setMoveKey(key, true); // 告诉移动状态函数这个键已按下；按 E 时它不会修改任何 WASD 状态
-        if (key == cocos2d::EventKeyboard::KeyCode::KEY_E && !interactKeyDown_) // && 为并且，! 为取反：按的是 E 且此前尚未按住 E，才执行一次交互
-        {
-            interactKeyDown_ = true; // 先记住 E 已按住，过滤系统产生的长按重复按键事件
-            handleInteract(); // 进入交互入口 7；这个调用结束后回到这里，按键回调随后结束
+            resetKeyDown_ = true;
+            resetScene();
         }
     };
 
-    // 【松开】清移动状态，并解除 E 防连发；下一次按 E 才能再次操作。
-    keyboard->onKeyReleased = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*) // 登记松开回调，Cocos 收到松键事件时才执行花括号内代码
+    keyboard->onKeyReleased = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
-        setMoveKey(key, false); // 清除对应 WASD 的按住状态
-        if (key == cocos2d::EventKeyboard::KeyCode::KEY_E) // 松开的是 E 时，解除交互防连发标记
+        setMoveKey(key, false);
+        if (key == cocos2d::EventKeyboard::KeyCode::KEY_E)
         {
-            interactKeyDown_ = false; // 允许下一次重新按 E 时触发交互
+            interactKeyDown_ = false;
+        }
+        else if (key == cocos2d::EventKeyboard::KeyCode::KEY_F)
+        {
+            washKeyDown_ = false;
+        }
+        else if (key == cocos2d::EventKeyboard::KeyCode::KEY_R)
+        {
+            resetKeyDown_ = false;
         }
     };
 
-    getEventDispatcher()->addEventListenerWithSceneGraphPriority(keyboard, this); // 把监听器注册给 Cocos，并与当前场景节点关联，按键回调才会生效
-    scheduleUpdate(); // 登记每帧更新；不是现在手动执行 update，而是让引擎以后每帧调用它
+    getEventDispatcher()->addEventListenerWithSceneGraphPriority(keyboard, this);
 
-    selectedStationIndex_ = findTargetStation(); // 按当前玩家位置和朝向重新找目标；结果是工位下标或 -1
-    updateHighlight(); // 根据目标编号更新黄色高亮框，进入函数 5 后再返回
-    refreshVisuals(); // 根据最新数据更新画面，进入函数 11 后再返回；不会凭空产生物品
-    return true; // 初始化完成，把成功结果返回 Cocos；之后等待事件和每帧更新
+    // 4. 初始化一局数据并启动每帧更新
+    resetScene();
+    scheduleUpdate();
+    return true;
 }
 
+bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
+{
+    cocos2d::Director::getInstance()->setClearColor({0.095f, 0.15f, 0.19f, 1.0f});
 
-// 【2 按键记录】由按下/松开回调调用；只更新方向状态，真正的位置变化在 update()。
+    // A1: 固定斜俯视 3D 透视摄像机，保证全厨房（双锅、6空桌、出餐、洗盘）同框可见
+    auto* cam = cocos2d::Camera::createPerspective(
+        35.0f, visibleSize.width / visibleSize.height, 0.1f, 80.0f);
+    if (cam == nullptr)
+    {
+        return false;
+    }
+    cam->setPosition3D({4.0f, 10.2f, 11.4f});
+    cam->lookAt({4.0f, 0.0f, 2.5f});
+    cam->setCameraFlag(cocos2d::CameraFlag::USER1);
+    cam->setDepth(-1);
+    addChild(cam);
+
+    auto* dirLight = cocos2d::DirectionLight::create(
+        {-0.35f, -1.0f, -0.5f}, cocos2d::Color3B(195, 180, 165));
+    auto* ambLight = cocos2d::AmbientLight::create(cocos2d::Color3B(148, 152, 164));
+    if (dirLight == nullptr || ambLight == nullptr)
+    {
+        return false;
+    }
+    addChild(dirLight);
+    addChild(ambLight);
+
+    world_ = cocos2d::Node::create();
+    if (world_ == nullptr)
+    {
+        return false;
+    }
+    addChild(world_);
+
+    // 夜市木台底座
+    if (CreateShape(world_, false, {4.0f, -0.44f, 2.5f}, {9.4f, 0.48f, 6.4f},
+                    cocos2d::Color3B(87, 62, 59)) == nullptr)
+    {
+        return false;
+    }
+
+    // 后排条纹雨棚与暖灯笼（沿用原型视觉，位置不遮挡后排锅与出餐口）
+    for (int i = 0; i < 8; ++i)
+    {
+        CreateShape(world_, false, {i * 0.43f + 0.52f, 1.82f, -0.50f}, {0.44f, 0.12f, 0.65f},
+                    (i % 2 != 0) ? cocos2d::Color3B(238, 201, 155)
+                                 : cocos2d::Color3B(181, 68, 48));
+    }
+    for (float x : {0.31f, 3.74f, 7.80f})
+    {
+        CreateShape(world_, false, {x, 0.90f, -0.52f}, {0.10f, 1.80f, 0.10f},
+                    cocos2d::Color3B(99, 67, 51));
+        CreateShape(world_, true, {x, 1.50f, -0.22f}, {0.29f, 0.39f, 0.29f},
+                    cocos2d::Color3B(245, 119, 47));
+    }
+
+    // 9×6 棋盘格地板
+    for (int row = 0; row < nmk::kLevel1Rows; ++row)
+    {
+        for (int col = 0; col < nmk::kLevel1Cols; ++col)
+        {
+            CreateShape(world_, false, {static_cast<float>(col), -0.12f, static_cast<float>(row)},
+                        {0.99f, 0.24f, 0.99f},
+                        ((row + col) % 2 == 0) ? cocos2d::Color3B(211, 183, 143)
+                                               : cocos2d::Color3B(231, 201, 161));
+        }
+    }
+
+    // A2: 按第一关全工位摆齐 17 个工位与动态挂件
+    rackPlateNodes_.clear();
+    returnPlateNodes_.clear();
+    for (const auto& cell : stations_)
+    {
+        buildStationDecor(cell);
+    }
+
+    // A1: 用 round.c3t 拼装圆润小动物厨师及手持挂件
+    chef_ = cocos2d::Node::create();
+    if (chef_ == nullptr)
+    {
+        return false;
+    }
+    world_->addChild(chef_);
+
+    const cocos2d::Color3B fur(212, 151, 94);
+    const cocos2d::Color3B dark(61, 42, 39);
+    const cocos2d::Color3B apron(47, 111, 110);
+    CreateShape(chef_, true, {0.0f, 0.38f, 0.0f}, {0.54f, 0.68f, 0.44f}, apron);
+    CreateShape(chef_, true, {0.0f, 0.80f, 0.0f}, {0.62f, 0.55f, 0.53f}, fur);
+    for (int sign : {-1, 1})
+    {
+        CreateShape(chef_, true, {sign * 0.23f, 1.03f, 0.0f}, {0.23f, 0.20f, 0.18f}, fur);
+        CreateShape(chef_, true, {sign * 0.13f, 0.85f, 0.22f}, {0.065f, 0.075f, 0.065f}, dark);
+        CreateShape(chef_, true, {sign * 0.16f, 0.10f, 0.04f}, {0.21f, 0.20f, 0.24f}, dark);
+    }
+    CreateShape(chef_, true, {0.0f, 0.74f, 0.23f}, {0.28f, 0.20f, 0.14f},
+                cocos2d::Color3B(246, 216, 163));
+    CreateShape(chef_, true, {0.0f, 0.78f, 0.30f}, {0.095f, 0.075f, 0.065f}, dark);
+
+    // 厨师右前方的手持 3D 挂件（食物、盘子与盘上煎蛋）
+    handFoodNode_ = CreateShape(chef_, true, {0.28f, 0.44f, 0.30f}, {0.25f, 0.22f, 0.25f},
+                                cocos2d::Color3B(255, 244, 214));
+    handPlateNode_ = CreateShape(chef_, true, {0.28f, 0.43f, 0.32f}, {0.42f, 0.08f, 0.42f},
+                                 cocos2d::Color3B(240, 238, 216));
+    handEggWhiteNode_ = CreateShape(chef_, true, {0.28f, 0.47f, 0.32f}, {0.28f, 0.05f, 0.26f},
+                                    cocos2d::Color3B(250, 248, 238));
+    handEggYolkNode_ = CreateShape(chef_, true, {0.28f, 0.50f, 0.32f}, {0.14f, 0.06f, 0.14f},
+                                   cocos2d::Color3B(255, 195, 45));
+
+    // 当前选中工位的黄色高亮指示球与台面框板
+    markerBall_ = CreateShape(world_, true, {0.0f, 1.25f, 0.0f}, {0.22f, 0.22f, 0.22f},
+                              cocos2d::Color3B(255, 212, 48));
+    markerRing_ = CreateShape(world_, false, {0.0f, 0.65f, 0.0f}, {0.98f, 0.03f, 0.98f},
+                              cocos2d::Color3B(255, 224, 90));
+    if (markerBall_ == nullptr || markerRing_ == nullptr)
+    {
+        return false;
+    }
+
+    world_->setCameraMask(kWorldMask);
+    return true;
+}
+
+void GameScene::buildStationDecor(const nmk::StationCell& cell)
+{
+    const float x = static_cast<float>(cell.col);
+    const float z = static_cast<float>(cell.row);
+
+    // 洗盘区用蓝绿色柜体，垃圾桶用深灰柜体，其余用暖红棕柜体
+    cocos2d::Color3B baseColor(163, 82, 60);
+    if (cell.kind == nmk::StationKind::DirtyReturn ||
+        cell.kind == nmk::StationKind::WashSink ||
+        cell.kind == nmk::StationKind::PlateRack)
+    {
+        baseColor = cocos2d::Color3B(70, 122, 127);
+    }
+    else if (cell.kind == nmk::StationKind::TrashBin)
+    {
+        baseColor = cocos2d::Color3B(76, 80, 86);
+    }
+
+    CreateShape(world_, false, {x, 0.28f, z}, {0.94f, 0.56f, 0.94f}, baseColor);
+    CreateShape(world_, false, {x, 0.60f, z}, {0.94f, 0.09f, 0.94f},
+                cocos2d::Color3B(231, 202, 155));
+
+    switch (cell.kind)
+    {
+    case nmk::StationKind::EmptyTable:
+    {
+        TableVisualNodes nodes;
+        nodes.food = CreateShape(world_, true, {x, 0.77f, z}, {0.30f, 0.24f, 0.28f},
+                                 cocos2d::Color3B(255, 244, 214));
+        nodes.plate = CreateShape(world_, true, {x, 0.69f, z}, {0.58f, 0.08f, 0.54f},
+                                  cocos2d::Color3B(240, 238, 216));
+        nodes.eggWhite = CreateShape(world_, true, {x, 0.74f, z}, {0.38f, 0.05f, 0.34f},
+                                     cocos2d::Color3B(250, 248, 238));
+        nodes.eggYolk = CreateShape(world_, true, {x, 0.78f, z}, {0.18f, 0.06f, 0.18f},
+                                    cocos2d::Color3B(255, 195, 45));
+        if (cell.subIndex >= 0 && cell.subIndex < static_cast<int>(tableVisuals_.size()))
+        {
+            tableVisuals_[cell.subIndex] = nodes;
+        }
+        break;
+    }
+    case nmk::StationKind::RiceBin:
+    case nmk::StationKind::EggCrate:
+    case nmk::StationKind::BeefBox:
+    {
+        const cocos2d::Color3B itemColor =
+            (cell.kind == nmk::StationKind::BeefBox) ? cocos2d::Color3B(161, 63, 57)
+            : (cell.kind == nmk::StationKind::EggCrate) ? cocos2d::Color3B(239, 178, 106)
+                                                        : cocos2d::Color3B(255, 244, 214);
+        for (int j = 0; j < 3; ++j)
+        {
+            CreateShape(world_, true,
+                        {x + (j - 1) * 0.20f, 0.75f, z + (j % 2) * 0.10f},
+                        {0.25f, 0.22f, 0.23f}, itemColor);
+        }
+        break;
+    }
+    case nmk::StationKind::CuttingBoard:
+        CreateShape(world_, false, {x, 0.69f, z}, {0.67f, 0.08f, 0.50f},
+                    cocos2d::Color3B(174, 115, 60));
+        break;
+    case nmk::StationKind::Wok:
+    {
+        CreateShape(world_, true, {x, 0.69f, z}, {0.72f, 0.18f, 0.68f},
+                    cocos2d::Color3B(48, 57, 62));
+        CreateShape(world_, false, {x + 0.34f, 0.72f, z + 0.18f}, {0.34f, 0.07f, 0.09f},
+                    cocos2d::Color3B(74, 52, 45));
+        if (cell.subIndex >= 0 && cell.subIndex < static_cast<int>(wokFoodNodes_.size()))
+        {
+            wokFoodNodes_[cell.subIndex] = CreateShape(
+                world_, true, {x, 0.78f, z}, {0.38f, 0.14f, 0.34f},
+                cocos2d::Color3B(255, 244, 214));
+        }
+        break;
+    }
+    case nmk::StationKind::ServingCounter:
+        CreateShape(world_, false, {x, 1.22f, z - 0.24f}, {0.09f, 1.20f, 0.09f},
+                    cocos2d::Color3B(95, 64, 43));
+        CreateShape(world_, false, {x, 1.65f, z - 0.21f}, {0.85f, 0.44f, 0.11f},
+                    cocos2d::Color3B(225, 85, 49));
+        CreateShape(world_, false, {x, 0.67f, z}, {0.66f, 0.06f, 0.56f},
+                    cocos2d::Color3B(236, 128, 72));
+        break;
+    case nmk::StationKind::PlatingStation:
+        CreateShape(world_, false, {x, 0.66f, z}, {0.72f, 0.04f, 0.62f},
+                    cocos2d::Color3B(218, 224, 200));
+        platingPlateNode_ = CreateShape(world_, true, {x, 0.71f, z}, {0.58f, 0.08f, 0.54f},
+                                        cocos2d::Color3B(240, 238, 216));
+        platingEggWhiteNode_ = CreateShape(world_, true, {x, 0.76f, z}, {0.38f, 0.05f, 0.34f},
+                                           cocos2d::Color3B(250, 248, 238));
+        platingEggYolkNode_ = CreateShape(world_, true, {x, 0.80f, z}, {0.18f, 0.06f, 0.18f},
+                                          cocos2d::Color3B(255, 195, 45));
+        break;
+    case nmk::StationKind::TrashBin:
+        CreateShape(world_, true, {x, 0.70f, z}, {0.62f, 0.14f, 0.62f},
+                    cocos2d::Color3B(44, 47, 52));
+        CreateShape(world_, false, {x, 0.65f, z}, {0.58f, 0.04f, 0.58f},
+                    cocos2d::Color3B(210, 92, 62));
+        break;
+    case nmk::StationKind::DirtyReturn:
+        CreateShape(world_, false, {x, 0.66f, z}, {0.70f, 0.04f, 0.60f},
+                    cocos2d::Color3B(162, 134, 96));
+        for (std::uint32_t i = 0; i < plateSystem_.plateCount(); ++i)
+        {
+            returnPlateNodes_.push_back(CreateShape(
+                world_, true, {x, 0.71f + static_cast<float>(i) * 0.07f, z},
+                {0.56f, 0.07f, 0.52f}, cocos2d::Color3B(156, 134, 98)));
+        }
+        break;
+    case nmk::StationKind::WashSink:
+        CreateShape(world_, true, {x, 0.68f, z}, {0.74f, 0.09f, 0.62f},
+                    cocos2d::Color3B(94, 174, 186));
+        sinkPlateNode_ = CreateShape(world_, true, {x, 0.74f, z}, {0.54f, 0.08f, 0.50f},
+                                     cocos2d::Color3B(156, 134, 98));
+        break;
+    case nmk::StationKind::PlateRack:
+        for (std::uint32_t i = 0; i < plateSystem_.plateCount(); ++i)
+        {
+            rackPlateNodes_.push_back(CreateShape(
+                world_, true, {x, 0.69f + static_cast<float>(i) * 0.07f, z},
+                {0.56f, 0.07f, 0.52f}, cocos2d::Color3B(240, 238, 216)));
+        }
+        break;
+    }
+}
+
+bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
+{
+    topHudLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 15);
+    if (topHudLabel_ == nullptr)
+    {
+        return false;
+    }
+    topHudLabel_->setAnchorPoint({0.0f, 1.0f});
+    topHudLabel_->setPosition(14.0f, visibleSize.height - 10.0f);
+    addChild(topHudLabel_, 3);
+
+    progressDraw_ = cocos2d::DrawNode::create();
+    if (progressDraw_ == nullptr)
+    {
+        return false;
+    }
+    addChild(progressDraw_, 3);
+
+    const float panelRight = visibleSize.width - 16.0f;
+    progressTitleLabel_ = cocos2d::Label::createWithSystemFont(
+        "Wok & Sink Progress", "Arial", 14);
+    if (progressTitleLabel_ == nullptr)
+    {
+        return false;
+    }
+    progressTitleLabel_->setAnchorPoint({1.0f, 1.0f});
+    progressTitleLabel_->setPosition(panelRight, visibleSize.height - 10.0f);
+    addChild(progressTitleLabel_, 3);
+
+    for (int i = 0; i < 2; ++i)
+    {
+        wokBarLabels_[i] = cocos2d::Label::createWithSystemFont("", "Arial", 13);
+        if (wokBarLabels_[i] == nullptr)
+        {
+            return false;
+        }
+        wokBarLabels_[i]->setAnchorPoint({1.0f, 1.0f});
+        wokBarLabels_[i]->setPosition(panelRight, visibleSize.height - 34.0f - i * 42.0f);
+        addChild(wokBarLabels_[i], 3);
+    }
+
+    sinkBarLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 13);
+    if (sinkBarLabel_ == nullptr)
+    {
+        return false;
+    }
+    sinkBarLabel_->setAnchorPoint({1.0f, 1.0f});
+    sinkBarLabel_->setPosition(panelRight, visibleSize.height - 118.0f);
+    addChild(sinkBarLabel_, 3);
+
+    bottomStatusLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 15);
+    if (bottomStatusLabel_ == nullptr)
+    {
+        return false;
+    }
+    bottomStatusLabel_->setPosition(visibleSize.width * 0.5f, 42.0f);
+    addChild(bottomStatusLabel_, 3);
+
+    feedbackLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 15);
+    if (feedbackLabel_ == nullptr)
+    {
+        return false;
+    }
+    feedbackLabel_->setColor(cocos2d::Color3B(255, 232, 130));
+    feedbackLabel_->setPosition(visibleSize.width * 0.5f, 18.0f);
+    addChild(feedbackLabel_, 3);
+
+    return true;
+}
+
+void GameScene::resetScene()
+{
+    playerX_ = nmk::kLevel1SpawnX;
+    playerZ_ = nmk::kLevel1SpawnZ;
+    faceX_ = 0.0f;
+    faceZ_ = 1.0f;
+
+    handKind_ = HandKind::None;
+    heldFood_ = nmk::Item{};
+    heldPlateId_ = nmk::kInvalidPlateId;
+
+    emptyTables_.assign(6, nmk::EmptyTable{});
+    tablePlateIds_.assign(6, nmk::kInvalidPlateId);
+    for (auto& wok : woks_)
+    {
+        wok.Clear();
+    }
+    platingStation_.Clear();
+
+    plateSystem_.reset();
+    plateLocations_.assign(plateSystem_.plateCount(), PlateLocation::OnRack);
+    returnQueue_.clear();
+
+    score_ = 0;
+    servedCount_ = 0;
+    feedbackText_ = "Stage 3: Take Egg -> Wok -> Plate -> Serve -> Wash (hold F). Press R to reset.";
+
+    if (chef_ != nullptr)
+    {
+        chef_->setPosition3D({playerX_, 0.0f, playerZ_});
+        chef_->setRotation3D(
+            {0.0f, CC_RADIANS_TO_DEGREES(std::atan2(faceX_, faceZ_)), 0.0f});
+    }
+    selectedStationIndex_ = nmk::FindTargetStation(
+        stations_, playerX_, playerZ_, faceX_, faceZ_);
+
+    refreshVisuals();
+    refreshProgressBars();
+}
+
 void GameScene::setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed)
 {
-    if (key == cocos2d::EventKeyboard::KeyCode::KEY_D) // 收到 D 键就处理向右状态
+    if (key == cocos2d::EventKeyboard::KeyCode::KEY_D)
     {
-        moveRight_ = isPressed; // 按下时 true，松开时 false；赋值只记状态，不直接移动
+        moveRight_ = isPressed;
     }
-    else if (key == cocos2d::EventKeyboard::KeyCode::KEY_A) // 收到 A 键就处理向左状态
+    else if (key == cocos2d::EventKeyboard::KeyCode::KEY_A)
     {
-        moveLeft_ = isPressed; // 记录向左是否按住
+        moveLeft_ = isPressed;
     }
-    else if (key == cocos2d::EventKeyboard::KeyCode::KEY_W) // 收到 W 键就处理向上状态
+    else if (key == cocos2d::EventKeyboard::KeyCode::KEY_W)
     {
-        moveUp_ = isPressed; // 记录向上是否按住
+        moveUp_ = isPressed;
     }
-    else if (key == cocos2d::EventKeyboard::KeyCode::KEY_S) // 收到 S 键就处理向下状态
+    else if (key == cocos2d::EventKeyboard::KeyCode::KEY_S)
     {
-        moveDown_ = isPressed; // 记录向下是否按住；其他键不进入这四个分支
-    }
-}
-
-
-// 【3 移动检查】由 update() 调用，拿候选中心坐标构造碰撞盒；通过返回 true，否则 false。
-bool GameScene::canMoveTo(float centerX, float centerY) const
-{
-    const cocos2d::Rect playerBox( // 在候选位置建立角色的轴对齐矩形碰撞盒
-        centerX - kPlayerHalfSize, // 中心 x 减半宽得到左下角 x
-        centerY - kPlayerHalfSize, // 中心 y 减半高得到左下角 y
-        kPlayerHalfSize * 2.0f, // 完整宽度 36
-        kPlayerHalfSize * 2.0f); // 完整高度 36
-
-    if (playerBox.getMinX() < floorRect_.getMinX() || // || 表示或者；角色左边超出地板，或下面任意一边越界，都不能走
-        playerBox.getMaxX() > floorRect_.getMaxX() || // 检查右边是否超出
-        playerBox.getMinY() < floorRect_.getMinY() || // 检查下边是否超出
-        playerBox.getMaxY() > floorRect_.getMaxY()) // 检查上边是否超出
-    {
-        return false; // 候选位置越界或撞到障碍，返回 false，调用处不执行该方向移动
-    }
-
-    for (const auto &obstacle : obstacles_) // 逐个读取墙/工位的障碍矩形，不复制原矩形
-    {
-        if (playerBox.intersectsRect(obstacle)) // Cocos 判断两个矩形是否相交；相交说明候选位置撞到障碍
-        {
-            return false; // 候选位置越界或撞到障碍，返回 false，调用处不执行该方向移动
-        }
-    }
-
-    return true; // 既没有越出地板也没有撞障碍，返回 true，调用处可以执行该方向移动
-}
-
-
-// 【4 目标选择】由 update()、init() 和按 E 时调用；结果是 stations_ 的一个下标或 -1。
-int GameScene::findTargetStation() const
-{
-    const cocos2d::Vec2 playerPos = player_->getPosition(); // 读取角色当前中心位置，后面的范围和朝向都以它为基准
-    const float reachPadding = 26.0f; // 角色碰撞盒外，再扩展 26 作为交互距离
-    const cocos2d::Rect reachBox( // 建立比角色大的交互矩形；先筛选附近工位
-        playerPos.x - (kPlayerHalfSize + reachPadding), // 交互矩形左下角 x
-        playerPos.y - (kPlayerHalfSize + reachPadding), // 交互矩形左下角 y
-        (kPlayerHalfSize + reachPadding) * 2.0f, // 交互矩形宽度
-        (kPlayerHalfSize + reachPadding) * 2.0f); // 交互矩形高度
-
-    const cocos2d::Vec2 probePos = playerPos + facing_ * (kPlayerHalfSize + 18.0f); // 在角色前方取一个参考点，用它挑选更靠前、更接近的工位
-
-    int bestIndex = -1; // 默认没有目标，找到候选后才改成有效下标
-    float bestDistSq = std::numeric_limits<float>::max(); // 最近距离的初值设为 float 最大值，保证第一个合法候选能被选中
-
-    for (int i = 0; i < static_cast<int>(stations_.size()); ++i) // 逐个检查工位；static_cast 显式转换类型，++i 使下标增加 1
-    {
-        const cocos2d::Rect &rect = stations_[i].rect; // & 是引用，rect 是这个工位矩形的只读别名，不额外复制
-        if (!reachBox.intersectsRect(rect)) // 工位不在交互范围内就跳过
-        {
-            continue; // 跳过当前工位，继续检查 for 循环中的下一个工位
-        }
-
-        cocos2d::Vec2 toStation(rect.getMidX() - playerPos.x, // 用目标中心减角色位置得到“指向工位”的向量，先算 x
-                                rect.getMidY() - playerPos.y); // 再算指向工位的 y 分量
-        if (toStation.lengthSquared() > 1e-4f) // 向量长度平方大于 0.0001 才归一化，避免接近零向量时无意义地除长度
-        {
-            toStation.normalize(); // 把向量长度变成 1，只保留方向
-        }
-        if (facing_.dot(toStation) < 0.25f) // 单位向量点积衡量朝向一致程度；低于阈值说明工位不够靠前，跳过
-        {
-            continue; // 跳过当前工位，继续检查 for 循环中的下一个工位
-        }
-
-        const float clampedX = std::max(rect.getMinX(), std::min(probePos.x, rect.getMaxX())); // 将参考点 x 限制在矩形左右边界之间，得到矩形上最近点的 x
-        const float clampedY = std::max(rect.getMinY(), std::min(probePos.y, rect.getMaxY())); // 同理得到最近点的 y；max/min 来自 C++ 标准库
-        const float dx = probePos.x - clampedX; // 参考点到矩形最近点的水平差
-        const float dy = probePos.y - clampedY; // 垂直差
-        const float distSq = dx * dx + dy * dy; // 距离平方；只比较远近，不必开平方
-
-        if (distSq < bestDistSq) // 当前工位比之前选中的更接近参考点
-        {
-            bestDistSq = distSq; // 更新最小距离平方
-            bestIndex = i; // 记住对应工位下标，最终只返回一个目标
-        }
-    }
-
-    return bestIndex; // 把目标下标返回调用处；没有合法候选就仍是 -1
-}
-
-
-// 【5 目标显示】把 findTargetStation() 的选择画成黄色边框；不进行物品取放。
-void GameScene::updateHighlight()
-{
-    highlightNode_->clear(); // 清掉上一次的黄色框，只影响高亮层，不清地图
-    if (selectedStationIndex_ < 0 || selectedStationIndex_ >= static_cast<int>(stations_.size())) // 先检查下标合法，避免访问数组外的元素；-1 表示没有目标
-    {
-        return; // 本次处理结束，后面的语句不再执行
-    }
-
-    const cocos2d::Rect &rect = stations_[selectedStationIndex_].rect; // 取得已选工位的矩形，只读引用，不复制
-    for (float pad : {2.0f, 4.0f, 6.0f}) // 依次用 2/4/6 三种外扩距离画边框，形成更明显的高亮
-    {
-        highlightNode_->drawRect( // 在高亮专用节点上绘制一圈边框
-            cocos2d::Vec2(rect.getMinX() - pad, rect.getMinY() - pad), // 高亮框左下角向外扩 pad
-            cocos2d::Vec2(rect.getMaxX() + pad, rect.getMaxY() + pad), // 高亮框右上角向外扩 pad
-            cocos2d::Color4F::YELLOW); // 使用 Cocos 预定义黄色
+        moveDown_ = isPressed;
     }
 }
 
-
-// 【6 供给保护】拿新鸡蛋/盘子前调用。至少有一张完全空桌才允许继续，避免手满后无法放回。
-bool GameScene::hasEmptyTable() const
-{
-    for (std::size_t index = 0; index < emptyTables_.size(); ++index) // std::size_t 常用于数组长度/下标；逐个检查桌面
-    {
-        if (emptyTables_[index].IsEmpty() && tablePlateIds_[index] == nmk::kInvalidPlateId) // B 确认没有食物，并且 A 的记录也没有盘子，才是真正的空桌
-        {
-            return true; // 找到一张没有食物也没有盘子的桌子，立即返回 true，不必再检查剩余桌子
-        }
-    }
-    return false; // 没有任何完全空桌，返回 false
-}
-
-
-// 【7 按 E 的入口】重新选目标 → 检查满桌保护 → 按工位类型调用 8/9/10 → 返回后刷新 11。
-void GameScene::handleInteract()
-{
-    selectedStationIndex_ = findTargetStation(); // 按当前玩家位置和朝向重新找目标；结果是工位下标或 -1
-    if (selectedStationIndex_ < 0 || selectedStationIndex_ >= static_cast<int>(stations_.size())) // 先检查下标合法，避免访问数组外的元素；-1 表示没有目标
-    {
-        feedbackText_ = "No station targeted. Move closer and face a station."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        refreshVisuals(); // 根据最新数据更新画面，进入函数 11 后再返回；不会凭空产生物品
-        return; // 本次处理结束，后面的语句不再执行
-    }
-
-    const Station &target = stations_[selectedStationIndex_]; // target 是当前工位的只读引用；通过 .kind 判断类型，通过 .tableIndex 找桌子
-    const bool isSupply = target.kind == StationKind::EggCrate || // 判断是否为发放新物品的供给处：鸡蛋箱或者盘架
-                          target.kind == StationKind::PlateRack; // || 任意一项为真，isSupply 就为真
-    if (isSupply && handKind_ == HandKind::None && !hasEmptyTable()) // 供给处+空手+无空桌时拦住取新物品；桌面取回不受此条件限制
-    {
-        feedbackText_ = "All tables are full. Pick up an item from a table first."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        refreshVisuals(); // 根据最新数据更新画面，进入函数 11 后再返回；不会凭空产生物品
-        return; // 本次处理结束，后面的语句不再执行
-    }
-
-    if (target.kind == StationKind::EggCrate) // 分支一：当前面对鸡蛋箱
-    {
-        interactWithEggCrate(); // 进入函数 8，A 调用 B 的取蛋规则
-    }
-    else if (target.kind == StationKind::PlateRack) // 分支二：当前面对盘架；本次不会同时处理其他工位
-    {
-        interactWithPlateRack(); // 进入函数 9，A 调用 C 的盘子筛选规则
-    }
-    else if (target.kind == StationKind::EmptyTable) // 分支三：当前面对桌面
-    {
-        interactWithEmptyTable(target.tableIndex); // 进入函数 10；传桌号，不是 stations_ 工位下标
-    }
-
-    refreshVisuals(); // 根据最新数据更新画面，进入函数 11 后再返回；不会凭空产生物品
-}
-
-
-// 【8 A 对接 B：取蛋】检查手持类别 → B 写入 heldFood_ 并返回结果 → A 更新手持类别和提示。
-void GameScene::interactWithEggCrate()
-{
-    if (handKind_ == HandKind::Plate) // 持盘时不能从鸡蛋箱再取蛋，进入拒绝分支
-    {
-        feedbackText_ = "Refused: Hand holds Plate #" + std::to_string(heldPlateId_) + ", cannot take Egg."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    // 【调用 B 并返回】B 的 Take(Item& receiver) 内部检查接收方为空，再赋鸡蛋并返回 Ok；receiver 引用的就是 heldFood_。
-    const nmk::FoodResult result = eggCrate_.Take(heldFood_); // 【A→B】Take 的 Item& 参数引用 heldFood_，成功时直接把鸡蛋写入它；返回操作结果
-    if (result == nmk::FoodResult::Ok) // B 返回 Ok 才更新 A 的相关记录；失败时保留原物品
-    {
-        handKind_ = HandKind::Food; // A 把手持类别记为食物；具体食物内容已由 B 写入 heldFood_
-        feedbackText_ = "Took 1 Raw Egg from Egg Crate."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-    }
-    else // 前面的条件不成立，执行这个分支
-    {
-        feedbackText_ = "Refused: Hand already holds food (" + std::string(nmk::ToString(result)) + ")."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-    }
-}
-
-
-// 【9 A 对接 C：拿盘】A 整理在架盘号 → C 筛选可拿盘并写回编号 → A 记录它已经在手上。
-void GameScene::interactWithPlateRack()
-{
-    if (handKind_ == HandKind::Food) // 持食物时不能再从盘架拿盘，进入拒绝分支
-    {
-        feedbackText_ = "Refused: Hand holds Raw Egg, cannot take a Plate."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-    if (handKind_ == HandKind::Plate) // 手里已有盘子，不能从盘架再拿第二只盘，进入拒绝分支
-    {
-        feedbackText_ = "Refused: Hand already holds Plate #" + std::to_string(heldPlateId_) + "."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    // 【A/C 职责】A 知道盘子在哪里；C 知道候选盘子是否干净、可拿。两边检查组合起来才是正确取盘。
-    std::vector<nmk::PlateId> rackIds; // 临时动态数组，保存 A 确认仍在盘架上的盘号；函数结束后局部数组销毁
-    for (std::size_t id = 0; id < plateLocations_.size(); ++id) // 逐个盘号查询 A 保存的位置记录
-    {
-        if (plateLocations_[id] == PlateLocation::OnRack) // 只有物理位置在盘架上的盘子才加入候选，避免重复拿走手里/桌上的盘
-        {
-            rackIds.push_back(static_cast<nmk::PlateId>(id)); // 显式转换成 C 的盘号类型，加入候选数组末尾
-        }
-    }
-
-    nmk::PlateId pickedId = nmk::kInvalidPlateId; // 准备输出变量：暂时没有选中盘子，C 成功后会通过指针写回有效盘号
-    const nmk::PlateResult result = plateSystem_.pickFromRack( // 【A→C】筛选候选盘号；返回值表示成功/失败，此函数本身不修改 A 的盘子位置
-        rackIds.empty() ? nullptr : rackIds.data(), // 候选为空传空指针，否则传连续数组首元素的地址；? : 是条件表达式
-        rackIds.size(), // 告诉 C 候选数组的元素个数，不能仅有地址没有长度
-        &pickedId); // 这里 & 是取地址，不是声明引用；C 通过该地址把选中的盘号写回 pickedId
-
-    if (result == nmk::PlateResult::Ok) // C 确认有可拿的盘子后，再由 A 记录从盘架拿到手里
-    {
-        plateLocations_[pickedId] = PlateLocation::InHand; // 以盘号为下标，把该盘的物理位置更新为手中
-        handKind_ = HandKind::Plate; // A：手持类别改为盘子
-        heldPlateId_ = pickedId; // A：记住具体拿到的盘号；不是创建一只新盘子
-        feedbackText_ = "Picked up Clean Plate #" + std::to_string(pickedId) + " from Rack."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-    }
-    else // 前面的条件不成立，执行这个分支
-    {
-        feedbackText_ = "Refused: No clean plate left on Rack (" + std::string(nmk::ToString(result)) + ")."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-    }
-}
-
-
-// 【10 桌面取放】由 7 传入桌号。手里有物品就尝试放下；空手就尝试取回；一次只走一个分支。
-// 分支顺序：持食物放下 → 持盘子放下 → 空手取食物 → 空手取盘子 → 桌面全空的提示。
-void GameScene::interactWithEmptyTable(int tableIndex)
-{
-    if (tableIndex < 0 || tableIndex >= static_cast<int>(emptyTables_.size())) // 检查传入桌号合法，防止桌面数组越界
-    {
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    // 【桌号对应】同一个 tableIndex 同时定位 B 的食材桌面和 A 的桌上盘号，两者都要检查以防叠放。
-    nmk::EmptyTable &table = emptyTables_[tableIndex]; // & 声明引用：table 就是原桌面对象的别名，Put/Take 会修改原桌面
-    nmk::PlateId &tablePlateId = tablePlateIds_[tableIndex]; // tablePlateId 是这张桌上盘号的引用，修改它就修改数组原元素
-    const std::string tableName = "Table " + std::to_string(tableIndex + 1); // 数组从 0 编号，显示桌名时加 1；to_string 把数字转成字符串
-
-    if (handKind_ == HandKind::Food) // 手里拿着食物，进入“尝试放食物到桌面”的分支
-    {
-        if (tablePlateId != nmk::kInvalidPlateId) // 桌上已经记录了盘子；无效盘号才表示没有盘子
-        {
-            feedbackText_ = "Refused: " + tableName + " already has Plate #" + std::to_string(tablePlateId) + "."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-            return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-        }
-
-        // 【放食物的先后】先让 B 放入，成功才清 A 的手；如果 Put 失败，手和桌子都保持原状。
-        const nmk::FoodResult result = table.Put(heldFood_); // 【A→B】尝试把食物复制到桌面；Put 不会清空 A 的 heldFood_，成功后由 A 清手
-        if (result == nmk::FoodResult::Ok) // B 返回 Ok 才更新 A 的相关记录；失败时保留原物品
-        {
-            heldFood_ = nmk::Item{}; // A：把手中的食物设为空；放桌时只在 B 确认成功后清手，避免丢失物品
-            handKind_ = HandKind::None; // A：手持类别改为空手；具体物品数据须在相关语句中同步清理
-            feedbackText_ = "Put Raw Egg on " + tableName + "."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-        }
-        else // 前面的条件不成立，执行这个分支
-        {
-            feedbackText_ = "Refused: " + tableName + " already has Egg (" + std::string(nmk::ToString(result)) + ")."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        }
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    if (handKind_ == HandKind::Plate) // 手里拿着盘子，进入“尝试放盘到桌面”的分支
-    {
-        if (!table.IsEmpty()) // B 的食材桌面非空；! 把“为空”的结果取反
-        {
-            feedbackText_ = "Refused: " + tableName + " already has Egg, cannot put Plate #" + std::to_string(heldPlateId_) + "."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-            return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-        }
-        if (tablePlateId != nmk::kInvalidPlateId) // 桌上已经记录了盘子；无效盘号才表示没有盘子
-        {
-            feedbackText_ = "Refused: " + tableName + " already has Plate #" + std::to_string(tablePlateId) + "."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-            return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-        }
-
-        // 【放盘子的先后】先记住桌上盘号和盘子位置，最后清手；若先清 heldPlateId_ 就会丢失要移动的编号。
-        tablePlateId = heldPlateId_; // 把手中盘号记录到这张桌上；这里只移动编号，不新建餐盘
-        plateLocations_[heldPlateId_] = PlateLocation::OnTable; // 同时更新该盘的物理位置为桌上，再清理手中盘号
-        heldPlateId_ = nmk::kInvalidPlateId; // A：手中不再记录任何盘子编号
-        handKind_ = HandKind::None; // A：手持类别改为空手；具体物品数据须在相关语句中同步清理
-        feedbackText_ = "Put Plate #" + std::to_string(tablePlateId) + " on " + tableName + "."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    // 空手尝试从桌面取回（食材或同盘号）
-    if (!table.IsEmpty()) // B 的食材桌面非空；! 把“为空”的结果取反
-    {
-        // 【取回食物】B 的 Take(Item& out) 成功时负责“写接收方并清桌面”，A 只需补上手持类别和反馈。
-        const nmk::FoodResult result = table.Take(heldFood_); // 【A→B】成功时 B 把桌面物品写入 heldFood_ 并清空原桌面；失败不改双方
-        if (result == nmk::FoodResult::Ok) // B 返回 Ok 才更新 A 的相关记录；失败时保留原物品
-        {
-            handKind_ = HandKind::Food; // A 把手持类别记为食物；具体食物内容已由 B 写入 heldFood_
-            feedbackText_ = "Took Raw Egg back from " + tableName + "."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-        }
-        else // 前面的条件不成立，执行这个分支
-        {
-            feedbackText_ = "Refused: Cannot take Egg (" + std::string(nmk::ToString(result)) + ")."; // 记录本次操作失败的原因，随后由 refreshVisuals 显示；本句只改提示
-        }
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    if (tablePlateId != nmk::kInvalidPlateId) // 桌上已经记录了盘子；无效盘号才表示没有盘子
-    {
-        // 【取回盘子】移动的是同一盘号；同时更新手、桌子、位置三处记录，避免丢盘或复制盘。
-        heldPlateId_ = tablePlateId; // 取回桌上原盘号，所以拿回的是同一只盘
-        tablePlateId = nmk::kInvalidPlateId; // 桌上不再记录盘子，避免同一只盘同时出现在桌上和手上
-        plateLocations_[heldPlateId_] = PlateLocation::InHand; // 同步这只盘子的物理位置为手中
-        handKind_ = HandKind::Plate; // A：手持类别改为盘子
-        feedbackText_ = "Took Plate #" + std::to_string(heldPlateId_) + " back from " + tableName + "."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-        return; // 结束本函数，回到 handleInteract() 的调用处，入口随后统一刷新画面
-    }
-
-    feedbackText_ = tableName + " is empty."; // 记录本次操作结果，随后交给 refreshVisuals 显示；本句只改提示
-}
-
-
-// 【11 数据变画面】由 init()、交互入口、目标变化时调用；只读取最新数据并更新文字和图形。
-void GameScene::refreshVisuals()
-{
-    // 【显示原则】物品逻辑已由前面的函数完成，这里仅按数据清图重画；清绘图节点不等于清物品。
-    itemsNode_->clear(); // 清除上一帧桌面物品图案，然后根据当前数据重画；不会清空真实食物/盘子数据
-
-    if (handKind_ == HandKind::Food) // 读取手持类别：有食物时显示鸡蛋文字；当前阶段可拿取的食物只有鸡蛋
-    {
-        if (handItemLabel_ != nullptr) // 手持文字存在才调用其方法
-        {
-            handItemLabel_->setString("Egg"); // Cocos 的 setString 改文字；本阶段手持食物只显示鸡蛋
-        }
-    }
-    else if (handKind_ == HandKind::Plate) // 如果不是食物而是盘子，显示盘号
-    {
-        if (handItemLabel_ != nullptr) // 手持文字存在才调用其方法
-        {
-            handItemLabel_->setString("P#" + std::to_string(heldPlateId_)); // 把手中的盘号拼成角色头上的 P#编号
-        }
-    }
-    else if (handItemLabel_ != nullptr) // 空手且文字节点存在时，清掉之前的物品说明
-    {
-        handItemLabel_->setString(""); // 空字符串让角色头顶不显示物品文字
-    }
-
-    // 【工位遍历】初始化时画工位；refreshVisuals 中则读取工位位置来画桌面物品。
-    for (const auto &station : stations_) // 范围 for 逐个读取工位；auto 推导类型，& 避免复制，const 禁止通过它修改
-    {
-        if (station.kind != StationKind::EmptyTable) // 这里只刷新桌面图案，鸡蛋箱/盘架不走桌面绘制逻辑
-        {
-            continue; // 跳过当前工位，继续检查 for 循环中的下一个工位
-        }
-
-        const int idx = station.tableIndex; // 取桌号作为下标，而不是工位下标
-        const cocos2d::Vec2 center(station.rect.getMidX(), station.rect.getMidY() - 6.0f); // 计算桌上物品的绘制中心，略低于台面中心
-
-        if (!emptyTables_[idx].IsEmpty()) // 读取 B 的桌面数据：有食物就画鸡蛋占位图
-        {
-            itemsNode_->drawSolidCircle(center, 12.0f, 0.0f, 16, cocos2d::Color4F(0.98f, 0.90f, 0.55f, 1.0f)); // Cocos 画淡黄实心圆：中心、半径、起始角、分段数、颜色
-            if (idx < static_cast<int>(tableItemLabels_.size())) // 确认对应文字节点下标存在，再访问数组
-            {
-                tableItemLabels_[idx]->setString("Raw Egg"); // 该桌的文字更新为生鸡蛋
-            }
-        }
-        else if (tablePlateIds_[idx] != nmk::kInvalidPlateId) // 没有食物但有盘号时，绘制盘子
-        {
-            itemsNode_->drawSolidCircle(center, 14.0f, 0.0f, 20, cocos2d::Color4F(0.92f, 0.96f, 1.0f, 1.0f)); // 画稍大的浅色圆表示盘子，与鸡蛋占位图区分
-            if (idx < static_cast<int>(tableItemLabels_.size())) // 确认对应文字节点下标存在，再访问数组
-            {
-                tableItemLabels_[idx]->setString("Plate #" + std::to_string(tablePlateIds_[idx])); // 显示这张桌上那只盘子的编号
-            }
-        }
-        else if (idx < static_cast<int>(tableItemLabels_.size())) // 食物和盘子都没有时，更新为空桌文字
-        {
-            tableItemLabels_[idx]->setString("Empty"); // 桌面显示为空；只是显示，不在这里修改物品
-        }
-    }
-
-    if (rackLabel_ != nullptr) // 盘架文字节点存在才进行设置或刷新
-    {
-        std::string rackText = "Rack:"; // 开始拼盘架上剩余盘号的文字
-        bool anyOnRack = false; // 暂时认为没有盘子在架上，找到后改为 true
-        for (std::size_t id = 0; id < plateLocations_.size(); ++id) // 逐个盘号查询 A 保存的位置记录
-        {
-            if (plateLocations_[id] == PlateLocation::OnRack) // 只有物理位置在盘架上的盘子才加入候选，避免重复拿走手里/桌上的盘
-            {
-                rackText += " #" + std::to_string(id); // 把当前盘号接到盘架文字后面
-                anyOnRack = true; // 至少找到一只盘子在架上
-            }
-        }
-        if (!anyOnRack) // 遍历后仍没有在架盘子
-        {
-            rackText += " Empty"; // 给盘架文字接上 Empty
-        }
-        rackLabel_->setString(rackText); // 将拼好的盘架文字交给 Cocos 显示
-    }
-
-    if (handStatusLabel_ != nullptr) // 底部状态文字存在才操作
-    {
-        std::string handText = "Hand: Empty"; // 底部手持说明默认是空手，根据当前类别再覆盖
-        if (handKind_ == HandKind::Food) // 读取手持类别：有食物时显示鸡蛋文字；当前阶段可拿取的食物只有鸡蛋
-        {
-            handText = "Hand: Raw Egg"; // 底部显示拿着生鸡蛋
-        }
-        else if (handKind_ == HandKind::Plate) // 如果不是食物而是盘子，显示盘号
-        {
-            handText = "Hand: Clean Plate #" + std::to_string(heldPlateId_); // 本阶段只拿净盘，显示净盘及其编号
-        }
-
-        std::string targetText = "None"; // 当前目标文字默认无目标
-        if (selectedStationIndex_ >= 0 && selectedStationIndex_ < static_cast<int>(stations_.size())) // 有合法目标下标时才能读取目标名字
-        {
-            targetText = stations_[selectedStationIndex_].label; // 读取当前目标工位的显示名称
-        }
-        handStatusLabel_->setString(handText + "   |   Target: " + targetText + "   (Press E)"); // 合并手持状态、目标和操作说明，一次更新底部文字
-    }
-
-    if (feedbackLabel_ != nullptr) // 反馈文字存在才设置或更新
-    {
-        feedbackLabel_->setString(feedbackText_); // 把之前记录的成功/失败原因显示出来，显示动作不改变操作结果
-    }
-}
-
-
-// 【每帧循环】由 Cocos 在 scheduleUpdate() 后每帧调用：方向 → 归一化 → 分轴碰撞移动 → 选目标/更新显示。
 void GameScene::update(float dt)
 {
-    // 【每帧 1】把四个按键状态变成二维方向，反向按键相互抵消。
-    const float x = (moveRight_ ? 1.0f : 0.0f) // 按右键贡献 +1，未按贡献 0；下一行减去左键贡献
-                  - (moveLeft_  ? 1.0f : 0.0f); // 左右同时按时 1-1=0；只按左时 0-1=-1
-    const float y = (moveUp_    ? 1.0f : 0.0f) // 上键贡献 +1，下一行减去下键贡献
-                  - (moveDown_  ? 1.0f : 0.0f); // 上下同时按时相互抵消
+    // 1. 使用同一份帧间隔 dt 推进移动与 B/C 状态机，防止切窗瞬间大跳跃
+    const float stepDt = std::min(dt, 0.05f);
 
-    if (x != 0.0f || y != 0.0f) // 至少有一个方向分量不为零才移动；静止时保留上一次朝向
+    const float dx = (moveRight_ ? 1.0f : 0.0f) - (moveLeft_ ? 1.0f : 0.0f);
+    const float dz = (moveDown_ ? 1.0f : 0.0f) - (moveUp_ ? 1.0f : 0.0f);
+    const float len = std::sqrt(dx * dx + dz * dz);
+    if (len > 0.0f)
     {
-        facing_.set(x, y); // 把本次方向写入朝向向量
-        facing_.normalize(); // 方向长度变为 1；例如 (1,1) 约变为 (0.707,0.707)，防止斜走更快
-        if (facingMarker_ != nullptr) // 朝向标记存在才更新其位置
+        faceX_ = dx / len;
+        faceZ_ = dz / len;
+        const float step = kPlayerSpeed * stepDt;
+        if (nmk::CanStandAt(playerX_ + faceX_ * step, playerZ_))
         {
-            facingMarker_->setPosition(facing_ * (kPlayerHalfSize - 4.0f)); // 用朝向向量乘距离，将黄色块放在角色朝向的一侧
+            playerX_ += faceX_ * step;
         }
-
-        // 【每帧 2】单位朝向保证斜走与直走总速度相同，分别检查 x/y 碰撞。
-        const float speed = 220.0f; // 速度是每秒 220 个场景坐标单位
-        const cocos2d::Vec2 step = facing_ * (speed * dt); // 本帧位移=单位方向×速度×时间；dt 用秒，保证不同帧率下速度一致
-        const float nextX = player_->getPositionX() + step.x; // 先算横向候选位置，还没有真的移动
-        if (canMoveTo(nextX, player_->getPositionY())) // 用候选 x 和当前 y 检查边界/障碍，允许才移动 x
+        if (nmk::CanStandAt(playerX_, playerZ_ + faceZ_ * step))
         {
-            player_->setPositionX(nextX); // 横向检查通过，真正更新角色 x
+            playerZ_ += faceZ_ * step;
         }
-
-        const float nextY = player_->getPositionY() + step.y; // 再算纵向候选位置
-        if (canMoveTo(player_->getPositionX(), nextY)) // 用已经更新的 x 检查候选 y；分轴检查允许角色沿障碍边缘滑动
+        if (chef_ != nullptr)
         {
-            player_->setPositionY(nextY); // 纵向检查通过，真正更新角色 y
+            chef_->setPosition3D({playerX_, 0.0f, playerZ_});
+            chef_->setRotation3D(
+                {0.0f, CC_RADIANS_TO_DEGREES(std::atan2(faceX_, faceZ_)), 0.0f});
         }
     }
 
-    // 【每帧 3】根据新的位置和保留的朝向选目标；本帧不会因为靠近台子就自动拿取，仍需按 E。
-    const int nextTarget = findTargetStation(); // 移动处理完再找当前可交互目标，得到工位下标或 -1
-    if (nextTarget != selectedStationIndex_) // 只有目标发生变化时，才重画高亮并更新目标文字
+    // 2. 更新选中工位并判断此刻是否正面向水槽长按 F 洗盘
+    const int nextTarget = nmk::FindTargetStation(
+        stations_, playerX_, playerZ_, faceX_, faceZ_);
+    bool needRefreshVisuals = (nextTarget != selectedStationIndex_);
+    selectedStationIndex_ = nextTarget;
+
+    const bool facingSink =
+        selectedStationIndex_ >= 0 &&
+        selectedStationIndex_ < static_cast<int>(stations_.size()) &&
+        stations_[selectedStationIndex_].kind == nmk::StationKind::WashSink;
+    const bool washHeld =
+        washKeyDown_ && facingSink && (plateSystem_.sinkPlate() != nmk::kInvalidPlateId);
+
+    // 3. 记录两口锅更新前熟度，用同一份 stepDt 推进 B（双锅）和 C（回收与洗盘）
+    std::array<nmk::CookState, 2> beforeCook{nmk::CookState::Raw, nmk::CookState::Raw};
+    std::array<bool, 2> hadFood{!woks_[0].IsEmpty(), !woks_[1].IsEmpty()};
+    for (int i = 0; i < 2; ++i)
     {
-        selectedStationIndex_ = nextTarget; // 把新目标保存为场景成员，供高亮和按 E 操作使用
-        updateHighlight(); // 根据目标编号更新黄色高亮框，进入函数 5 后再返回
-        refreshVisuals(); // 根据最新数据更新画面，进入函数 11 后再返回；不会凭空产生物品
+        if (const nmk::Item* p = woks_[i].Peek())
+        {
+            beforeCook[i] = p->parts[0].cook;
+        }
+        woks_[i].Update(stepDt);
+    }
+
+    plateSystem_.update(stepDt, washHeld);
+    const std::size_t prevReturnCount = returnQueue_.size();
+    syncReturnedPlates();
+    if (returnQueue_.size() != prevReturnCount)
+    {
+        needRefreshVisuals = true;
+    }
+
+    for (int i = 0; i < 2; ++i)
+    {
+        if (hadFood[i])
+        {
+            if (const nmk::Item* p = woks_[i].Peek())
+            {
+                if (p->parts[0].cook != beforeCook[i])
+                {
+                    needRefreshVisuals = true;
+                    if (p->parts[0].cook == nmk::CookState::Cooked)
+                    {
+                        feedbackText_ = "Wok " + std::to_string(i + 1) +
+                                        ": Fried Egg is COOKED! Take it before it burns.";
+                    }
+                    else if (p->parts[0].cook == nmk::CookState::Burnt)
+                    {
+                        feedbackText_ = "Wok " + std::to_string(i + 1) +
+                                        ": Egg BURNT! Take out and discard in Trash Bin.";
+                    }
+                }
+            }
+        }
+    }
+
+    // 检查是否正在等待洗盘满 3 秒以同步水槽白盘颜色
+    const nmk::PlateId sinkId = plateSystem_.sinkPlate();
+    if (washHeld && sinkId != nmk::kInvalidPlateId &&
+        plateSystem_.washProgress(sinkId) >= plateSystem_.washDuration())
+    {
+        needRefreshVisuals = true;
+    }
+
+    if (needRefreshVisuals)
+    {
+        refreshVisuals();
+    }
+    refreshProgressBars();
+}
+
+void GameScene::syncReturnedPlates()
+{
+    for (std::size_t id = 0; id < plateLocations_.size(); ++id)
+    {
+        const nmk::PlateId pid = static_cast<nmk::PlateId>(id);
+        if (plateLocations_[id] == PlateLocation::AwaitingReturn &&
+            plateSystem_.state(pid) == nmk::PlateState::Dirty)
+        {
+            plateLocations_[id] = PlateLocation::InReturn;
+            returnQueue_.push_back(pid);
+            feedbackText_ = "Dirty Plate #" + std::to_string(pid) +
+                            " returned! Take to Sink and hold F to wash.";
+        }
     }
 }
-// === [本步新增：A与B/C对接的中文讲解注释] end ===
+
+void GameScene::handleInteract()
+{
+    selectedStationIndex_ = nmk::FindTargetStation(
+        stations_, playerX_, playerZ_, faceX_, faceZ_);
+    if (selectedStationIndex_ < 0 ||
+        selectedStationIndex_ >= static_cast<int>(stations_.size()))
+    {
+        feedbackText_ = "No station targeted. Move closer and face a counter.";
+        refreshVisuals();
+        return;
+    }
+
+    const nmk::StationCell& target = stations_[selectedStationIndex_];
+    switch (target.kind)
+    {
+    case nmk::StationKind::EggCrate:
+        interactWithEggCrate();
+        break;
+    case nmk::StationKind::Wok:
+        interactWithWok(target.subIndex);
+        break;
+    case nmk::StationKind::PlateRack:
+        interactWithPlateRack();
+        break;
+    case nmk::StationKind::PlatingStation:
+        interactWithPlatingStation();
+        break;
+    case nmk::StationKind::ServingCounter:
+        interactWithServingCounter();
+        break;
+    case nmk::StationKind::DirtyReturn:
+        interactWithDirtyReturn();
+        break;
+    case nmk::StationKind::WashSink:
+        interactWithWashSink();
+        break;
+    case nmk::StationKind::TrashBin:
+        interactWithTrashBin();
+        break;
+    case nmk::StationKind::EmptyTable:
+        interactWithEmptyTable(target.subIndex);
+        break;
+    case nmk::StationKind::RiceBin:
+    case nmk::StationKind::BeefBox:
+    case nmk::StationKind::CuttingBoard:
+        feedbackText_ = std::string(target.label) +
+                        " opens in Stage 4 (Stage 3 focuses on Fried Egg loop).";
+        break;
+    }
+
+    refreshVisuals();
+    refreshProgressBars();
+}
+
+void GameScene::interactWithEggCrate()
+{
+    if (handKind_ == HandKind::Plate)
+    {
+        feedbackText_ = "Refused: Hand holds " + DescribePlate(heldPlateId_, plateSystem_) +
+                        ", cannot take Egg.";
+        return;
+    }
+    const nmk::FoodResult result = eggCrate_.Take(heldFood_);
+    if (result == nmk::FoodResult::Ok)
+    {
+        handKind_ = HandKind::Food;
+        feedbackText_ = "Took 1 Raw Egg from Egg Crate.";
+    }
+    else
+    {
+        feedbackText_ = "Refused: Hand already holds food (" +
+                        std::string(nmk::ToString(result)) + ").";
+    }
+}
+
+void GameScene::interactWithWok(int wokIndex)
+{
+    if (wokIndex < 0 || wokIndex >= static_cast<int>(woks_.size()))
+    {
+        return;
+    }
+    nmk::WokStation& wok = woks_[wokIndex];
+    const std::string wokName = "Wok " + std::to_string(wokIndex + 1);
+
+    if (handKind_ == HandKind::Plate)
+    {
+        feedbackText_ = "Refused: Plates go to Plating Station, not " + wokName + ".";
+        return;
+    }
+
+    if (handKind_ == HandKind::Food)
+    {
+        const nmk::FoodResult result = wok.Put(heldFood_);
+        if (result == nmk::FoodResult::Ok)
+        {
+            heldFood_ = nmk::Item{};
+            handKind_ = HandKind::None;
+            feedbackText_ = "Put Egg into " + wokName + " — cooking started.";
+        }
+        else
+        {
+            feedbackText_ = "Refused by " + wokName + ": " +
+                            std::string(nmk::ToString(result)) +
+                            " (hand item preserved).";
+        }
+        return;
+    }
+
+    // 空手可随时从锅取出食材（未熟保持已加热进度，熟蛋可装盘，焦蛋可去扔垃圾桶）
+    const nmk::FoodResult result = wok.Take(heldFood_);
+    if (result == nmk::FoodResult::Ok)
+    {
+        handKind_ = HandKind::Food;
+        feedbackText_ = "Took " + DescribeFoodItem(heldFood_) + " from " + wokName + ".";
+    }
+    else
+    {
+        feedbackText_ = wokName + " is empty (" + std::string(nmk::ToString(result)) + ").";
+    }
+}
+
+void GameScene::interactWithPlateRack()
+{
+    if (handKind_ == HandKind::Food)
+    {
+        feedbackText_ = "Refused: Hand holds " + DescribeFoodItem(heldFood_) +
+                        ", cannot take Plate (put on Table or Trash).";
+        return;
+    }
+
+    // 阶段三闭环二：手里多余的净空盘（必须为 Free 且 0 件）允许对盘架按 E 退回
+    if (handKind_ == HandKind::Plate)
+    {
+        if (plateSystem_.state(heldPlateId_) == nmk::PlateState::Free &&
+            plateSystem_.itemCount(heldPlateId_) == 0)
+        {
+            const nmk::PlateId returnedId = heldPlateId_;
+            plateLocations_[returnedId] = PlateLocation::OnRack;
+            heldPlateId_ = nmk::kInvalidPlateId;
+            handKind_ = HandKind::None;
+            feedbackText_ = "Returned Clean Plate #" + std::to_string(returnedId) +
+                            " back to Rack.";
+        }
+        else
+        {
+            feedbackText_ = "Refused: Only empty Clean Plate can return to Rack (" +
+                            DescribePlate(heldPlateId_, plateSystem_) + " kept).";
+        }
+        return;
+    }
+
+    std::vector<nmk::PlateId> rackIds;
+    for (std::size_t id = 0; id < plateLocations_.size(); ++id)
+    {
+        if (plateLocations_[id] == PlateLocation::OnRack)
+        {
+            rackIds.push_back(static_cast<nmk::PlateId>(id));
+        }
+    }
+
+    nmk::PlateId pickedId = nmk::kInvalidPlateId;
+    const nmk::PlateResult result = plateSystem_.pickFromRack(
+        rackIds.empty() ? nullptr : rackIds.data(), rackIds.size(), &pickedId);
+    if (result == nmk::PlateResult::Ok)
+    {
+        plateLocations_[pickedId] = PlateLocation::InHand;
+        handKind_ = HandKind::Plate;
+        heldPlateId_ = pickedId;
+        feedbackText_ = "Picked up Clean Plate #" + std::to_string(pickedId) + " from Rack.";
+    }
+    else
+    {
+        feedbackText_ = "Refused: No clean plate left on Rack (" +
+                        std::string(nmk::ToString(result)) + ").";
+    }
+}
+
+void GameScene::interactWithPlatingStation()
+{
+    if (handKind_ == HandKind::Plate)
+    {
+        const nmk::PlatingResult result = platingStation_.PlacePlate(heldPlateId_, plateSystem_);
+        if (result == nmk::PlatingResult::Ok)
+        {
+            const nmk::PlateId placedId = heldPlateId_;
+            plateLocations_[placedId] = PlateLocation::AtPlating;
+            heldPlateId_ = nmk::kInvalidPlateId;
+            handKind_ = HandKind::None;
+            feedbackText_ = "Placed Clean Plate #" + std::to_string(placedId) +
+                            " on Plating Station.";
+        }
+        else
+        {
+            feedbackText_ = "Refused at Plating Station: " +
+                            std::string(nmk::ToString(result)) + " (plate kept).";
+        }
+        return;
+    }
+
+    if (handKind_ == HandKind::Food)
+    {
+        const nmk::PlatingResult result = platingStation_.PlateFood(heldFood_, plateSystem_);
+        if (result == nmk::PlatingResult::Ok)
+        {
+            handKind_ = HandKind::None;
+            feedbackText_ = "Plated Fried Egg onto Plate #" +
+                            std::to_string(platingStation_.PlateOnStation()) + "!";
+        }
+        else
+        {
+            feedbackText_ = "Refused plating: " + std::string(nmk::ToString(result)) +
+                            " (" + DescribeFoodItem(heldFood_) + " preserved).";
+        }
+        return;
+    }
+
+    nmk::PlateId takenId = nmk::kInvalidPlateId;
+    const nmk::PlatingResult result = platingStation_.TakePlate(takenId);
+    if (result == nmk::PlatingResult::Ok)
+    {
+        heldPlateId_ = takenId;
+        plateLocations_[takenId] = PlateLocation::InHand;
+        handKind_ = HandKind::Plate;
+        feedbackText_ = "Took " + DescribePlate(takenId, plateSystem_) +
+                        " from Plating Station.";
+    }
+    else
+    {
+        feedbackText_ = "Plating Station is empty (" + std::string(nmk::ToString(result)) + ").";
+    }
+}
+
+void GameScene::interactWithServingCounter()
+{
+    // TODO(C Stage3 OrderBook): 当前由 A 按阶段书第2页煎蛋核对规则直接调 PlateSystem::tryServe，
+    // 待 C 提交 OrderBook 后由 Codex 替换为 OrderBook 多单匹配与官方计分接口。
+    if (handKind_ != HandKind::Plate || heldPlateId_ == nmk::kInvalidPlateId)
+    {
+        feedbackText_ = (handKind_ == HandKind::Food)
+                            ? "Refused serve: Plate the Cooked Egg at Plating Station first."
+                            : "Refused serve: Carry a Fried Egg Plate to serve.";
+        return;
+    }
+
+    const nmk::FoodTag expectedTag =
+        nmk::MakeTag(nmk::DishId::FriedEgg, nmk::CookState::Cooked);
+    if (plateSystem_.state(heldPlateId_) != nmk::PlateState::Loaded)
+    {
+        feedbackText_ = "Refused serve: " + DescribePlate(heldPlateId_, plateSystem_) +
+                        " has no cooked dish (kept).";
+        return;
+    }
+    if (plateSystem_.itemCount(heldPlateId_) != 1 ||
+        plateSystem_.item(heldPlateId_, 0) != expectedTag)
+    {
+        feedbackText_ = "Refused serve: Plate #" + std::to_string(heldPlateId_) +
+                        " does not match Fried Egg order.";
+        return;
+    }
+
+    nmk::FoodTag servedTag = nmk::kEmptyFoodTag;
+    const nmk::PlateResult result = plateSystem_.tryServe(heldPlateId_, &servedTag);
+    if (result == nmk::PlateResult::Ok)
+    {
+        const nmk::PlateId servedId = heldPlateId_;
+        plateLocations_[servedId] = PlateLocation::AwaitingReturn;
+        heldPlateId_ = nmk::kInvalidPlateId;
+        handKind_ = HandKind::None;
+        score_ += 100;
+        ++servedCount_;
+        feedbackText_ = "Served Fried Egg on Plate #" + std::to_string(servedId) +
+                        "! +100 pts (Plate returns dirty in 3s).";
+    }
+    else
+    {
+        feedbackText_ = "Refused serve: " + std::string(nmk::ToString(result)) + ".";
+    }
+}
+
+void GameScene::interactWithDirtyReturn()
+{
+    if (handKind_ != HandKind::None)
+    {
+        feedbackText_ = "Refused: Hands full, cannot pick dirty plate from Return.";
+        return;
+    }
+    if (returnQueue_.empty())
+    {
+        feedbackText_ = "Dirty Return is empty.";
+        return;
+    }
+
+    const nmk::PlateId dirtyId = returnQueue_.front();
+    returnQueue_.pop_front();
+    plateLocations_[dirtyId] = PlateLocation::InHand;
+    heldPlateId_ = dirtyId;
+    handKind_ = HandKind::Plate;
+    feedbackText_ = "Picked up Dirty Plate #" + std::to_string(dirtyId) +
+                    " from Return. Place in Wash Sink!";
+}
+
+void GameScene::interactWithWashSink()
+{
+    if (handKind_ == HandKind::Food)
+    {
+        feedbackText_ = "Refused: Wash Sink accepts Dirty Plates only, not food.";
+        return;
+    }
+
+    if (handKind_ == HandKind::Plate)
+    {
+        const nmk::PlateResult result = plateSystem_.tryBeginWash(heldPlateId_);
+        if (result == nmk::PlateResult::Ok)
+        {
+            const nmk::PlateId sinkId = heldPlateId_;
+            plateLocations_[sinkId] = PlateLocation::InSink;
+            heldPlateId_ = nmk::kInvalidPlateId;
+            handKind_ = HandKind::None;
+            feedbackText_ = "Put Dirty Plate #" + std::to_string(sinkId) +
+                            " in Sink. Hold F here to wash!";
+        }
+        else
+        {
+            feedbackText_ = "Refused at Sink: " + std::string(nmk::ToString(result)) +
+                            " (" + DescribePlate(heldPlateId_, plateSystem_) + " kept).";
+        }
+        return;
+    }
+
+    const nmk::PlateId sinkId = plateSystem_.sinkPlate();
+    if (sinkId == nmk::kInvalidPlateId)
+    {
+        feedbackText_ = "Wash Sink is empty. Bring a Dirty Plate here.";
+        return;
+    }
+
+    const nmk::PlateResult result = plateSystem_.tryFinishWash(sinkId);
+    if (result == nmk::PlateResult::Ok)
+    {
+        plateLocations_[sinkId] = PlateLocation::InHand;
+        heldPlateId_ = sinkId;
+        handKind_ = HandKind::Plate;
+        feedbackText_ = "Took Clean Plate #" + std::to_string(sinkId) +
+                        " from Sink! Ready to reuse or return to Rack.";
+    }
+    else if (result == nmk::PlateResult::WashNotFinished)
+    {
+        feedbackText_ = "Washing Plate #" + std::to_string(sinkId) + ": " +
+                        FormatTenths(plateSystem_.washProgress(sinkId)) + " / " +
+                        FormatTenths(plateSystem_.washDuration()) + "s — hold F!";
+    }
+    else
+    {
+        feedbackText_ = "Refused at Sink: " + std::string(nmk::ToString(result)) + ".";
+    }
+}
+
+void GameScene::interactWithTrashBin()
+{
+    if (handKind_ == HandKind::Plate)
+    {
+        feedbackText_ = "Refused: Do not trash " + DescribePlate(heldPlateId_, plateSystem_) +
+                        "! Return clean plate to Rack.";
+        return;
+    }
+    if (handKind_ == HandKind::None)
+    {
+        feedbackText_ = "Trash Bin: Hand is empty.";
+        return;
+    }
+
+    const std::string discardedName = DescribeFoodItem(heldFood_);
+    const nmk::FoodResult result = trashBin_.Discard(heldFood_);
+    if (result == nmk::FoodResult::Ok)
+    {
+        handKind_ = HandKind::None;
+        feedbackText_ = "Discarded " + discardedName + " into Trash Bin.";
+    }
+    else
+    {
+        feedbackText_ = "Trash Bin failed: " + std::string(nmk::ToString(result)) + ".";
+    }
+}
+
+void GameScene::interactWithEmptyTable(int tableIndex)
+{
+    if (tableIndex < 0 || tableIndex >= static_cast<int>(emptyTables_.size()))
+    {
+        return;
+    }
+
+    nmk::EmptyTable& table = emptyTables_[tableIndex];
+    nmk::PlateId& tablePlateId = tablePlateIds_[tableIndex];
+    const std::string tableName = "Table " + std::to_string(tableIndex + 1);
+
+    if (handKind_ == HandKind::Food)
+    {
+        if (tablePlateId != nmk::kInvalidPlateId)
+        {
+            feedbackText_ = "Refused: " + tableName + " already has " +
+                            DescribePlate(tablePlateId, plateSystem_) + ".";
+            return;
+        }
+        const std::string foodName = DescribeFoodItem(heldFood_);
+        const nmk::FoodResult result = table.Put(heldFood_);
+        if (result == nmk::FoodResult::Ok)
+        {
+            heldFood_ = nmk::Item{};
+            handKind_ = HandKind::None;
+            feedbackText_ = "Put " + foodName + " on " + tableName + ".";
+        }
+        else
+        {
+            feedbackText_ = "Refused: " + tableName + " already holds food (" +
+                            std::string(nmk::ToString(result)) + ").";
+        }
+        return;
+    }
+
+    if (handKind_ == HandKind::Plate)
+    {
+        if (!table.IsEmpty())
+        {
+            feedbackText_ = "Refused: " + tableName + " already has food, cannot place Plate #" +
+                            std::to_string(heldPlateId_) + ".";
+            return;
+        }
+        if (tablePlateId != nmk::kInvalidPlateId)
+        {
+            feedbackText_ = "Refused: " + tableName + " already has Plate #" +
+                            std::to_string(tablePlateId) + ".";
+            return;
+        }
+
+        const nmk::PlateId placedId = heldPlateId_;
+        tablePlateId = placedId;
+        plateLocations_[placedId] = PlateLocation::OnTable;
+        heldPlateId_ = nmk::kInvalidPlateId;
+        handKind_ = HandKind::None;
+        feedbackText_ = "Put " + DescribePlate(placedId, plateSystem_) + " on " + tableName + ".";
+        return;
+    }
+
+    if (!table.IsEmpty())
+    {
+        const nmk::FoodResult result = table.Take(heldFood_);
+        if (result == nmk::FoodResult::Ok)
+        {
+            handKind_ = HandKind::Food;
+            feedbackText_ = "Took " + DescribeFoodItem(heldFood_) + " from " + tableName + ".";
+        }
+        else
+        {
+            feedbackText_ = "Refused take from " + tableName + ": " +
+                            std::string(nmk::ToString(result)) + ".";
+        }
+        return;
+    }
+
+    if (tablePlateId != nmk::kInvalidPlateId)
+    {
+        const nmk::PlateId takenId = tablePlateId;
+        heldPlateId_ = takenId;
+        tablePlateId = nmk::kInvalidPlateId;
+        plateLocations_[takenId] = PlateLocation::InHand;
+        handKind_ = HandKind::Plate;
+        feedbackText_ = "Took " + DescribePlate(takenId, plateSystem_) + " from " + tableName + ".";
+        return;
+    }
+
+    feedbackText_ = tableName + " is empty.";
+}
+
+bool GameScene::checkPlateConservation(std::size_t& outRack,
+                                       std::size_t& outHand,
+                                       std::size_t& outTable,
+                                       std::size_t& outPlating,
+                                       std::size_t& outAwaiting,
+                                       std::size_t& outReturn,
+                                       std::size_t& outSink) const
+{
+    outRack = 0;
+    outHand = 0;
+    outTable = 0;
+    outPlating = 0;
+    outAwaiting = 0;
+    outReturn = 0;
+    outSink = 0;
+
+    for (PlateLocation loc : plateLocations_)
+    {
+        switch (loc)
+        {
+        case PlateLocation::OnRack:
+            ++outRack;
+            break;
+        case PlateLocation::InHand:
+            ++outHand;
+            break;
+        case PlateLocation::OnTable:
+            ++outTable;
+            break;
+        case PlateLocation::AtPlating:
+            ++outPlating;
+            break;
+        case PlateLocation::AwaitingReturn:
+            ++outAwaiting;
+            break;
+        case PlateLocation::InReturn:
+            ++outReturn;
+            break;
+        case PlateLocation::InSink:
+            ++outSink;
+            break;
+        }
+    }
+
+    const std::size_t total = outRack + outHand + outTable + outPlating +
+                              outAwaiting + outReturn + outSink;
+    return total == plateSystem_.plateCount() && plateSystem_.checkInvariants();
+}
+
+void GameScene::refreshVisuals()
+{
+    // 1. 厨师手持 3D 挂件
+    const bool showHandFood = (handKind_ == HandKind::Food);
+    const bool showHandPlate = (handKind_ == HandKind::Plate && heldPlateId_ != nmk::kInvalidPlateId);
+    const bool showHandEgg = showHandPlate && HasFriedEggOnPlate(heldPlateId_, plateSystem_);
+    if (handFoodNode_ != nullptr)
+    {
+        handFoodNode_->setVisible(showHandFood);
+        if (showHandFood)
+        {
+            handFoodNode_->setColor(ColorForFoodItem(heldFood_));
+        }
+    }
+    if (handPlateNode_ != nullptr)
+    {
+        handPlateNode_->setVisible(showHandPlate);
+        if (showHandPlate)
+        {
+            handPlateNode_->setColor(ColorForPlate(heldPlateId_, plateSystem_));
+        }
+    }
+    if (handEggWhiteNode_ != nullptr)
+    {
+        handEggWhiteNode_->setVisible(showHandEgg);
+    }
+    if (handEggYolkNode_ != nullptr)
+    {
+        handEggYolkNode_->setVisible(showHandEgg);
+    }
+
+    // 2. 6 张空桌 3D 挂件
+    for (std::size_t i = 0; i < tableVisuals_.size(); ++i)
+    {
+        const TableVisualNodes& nodes = tableVisuals_[i];
+        const nmk::Item* food = emptyTables_[i].Peek();
+        const nmk::PlateId pid = tablePlateIds_[i];
+        const bool hasPlate = (pid != nmk::kInvalidPlateId);
+        const bool hasEgg = hasPlate && HasFriedEggOnPlate(pid, plateSystem_);
+
+        if (nodes.food != nullptr)
+        {
+            nodes.food->setVisible(food != nullptr);
+            if (food != nullptr)
+            {
+                nodes.food->setColor(ColorForFoodItem(*food));
+            }
+        }
+        if (nodes.plate != nullptr)
+        {
+            nodes.plate->setVisible(hasPlate);
+            if (hasPlate)
+            {
+                nodes.plate->setColor(ColorForPlate(pid, plateSystem_));
+            }
+        }
+        if (nodes.eggWhite != nullptr)
+        {
+            nodes.eggWhite->setVisible(hasEgg);
+        }
+        if (nodes.eggYolk != nullptr)
+        {
+            nodes.eggYolk->setVisible(hasEgg);
+        }
+    }
+
+    // 3. 2 口炒锅锅内食材颜色
+    for (int i = 0; i < 2; ++i)
+    {
+        if (wokFoodNodes_[i] != nullptr)
+        {
+            const nmk::Item* p = woks_[i].Peek();
+            wokFoodNodes_[i]->setVisible(p != nullptr);
+            if (p != nullptr)
+            {
+                wokFoodNodes_[i]->setColor(ColorForFoodItem(*p));
+            }
+        }
+    }
+
+    // 4. 装盘台盘与菜
+    const nmk::PlateId platingId = platingStation_.PlateOnStation();
+    const bool hasPlatingPlate = (platingId != nmk::kInvalidPlateId);
+    const bool hasPlatingEgg = hasPlatingPlate && HasFriedEggOnPlate(platingId, plateSystem_);
+    if (platingPlateNode_ != nullptr)
+    {
+        platingPlateNode_->setVisible(hasPlatingPlate);
+        if (hasPlatingPlate)
+        {
+            platingPlateNode_->setColor(ColorForPlate(platingId, plateSystem_));
+        }
+    }
+    if (platingEggWhiteNode_ != nullptr)
+    {
+        platingEggWhiteNode_->setVisible(hasPlatingEgg);
+    }
+    if (platingEggYolkNode_ != nullptr)
+    {
+        platingEggYolkNode_->setVisible(hasPlatingEgg);
+    }
+
+    // 5. 净盘架、脏盘回收台堆叠盘与水槽盘
+    std::size_t rack = 0, hand = 0, table = 0, plating = 0, awaiting = 0, ret = 0, sink = 0;
+    const bool conserved = checkPlateConservation(
+        rack, hand, table, plating, awaiting, ret, sink);
+
+    for (std::size_t i = 0; i < rackPlateNodes_.size(); ++i)
+    {
+        if (rackPlateNodes_[i] != nullptr)
+        {
+            rackPlateNodes_[i]->setVisible(i < rack);
+        }
+    }
+    for (std::size_t i = 0; i < returnPlateNodes_.size(); ++i)
+    {
+        if (returnPlateNodes_[i] != nullptr)
+        {
+            returnPlateNodes_[i]->setVisible(i < returnQueue_.size());
+        }
+    }
+    const nmk::PlateId sinkId = plateSystem_.sinkPlate();
+    if (sinkPlateNode_ != nullptr)
+    {
+        sinkPlateNode_->setVisible(sinkId != nmk::kInvalidPlateId);
+        if (sinkId != nmk::kInvalidPlateId)
+        {
+            const bool done = plateSystem_.washProgress(sinkId) >= plateSystem_.washDuration();
+            sinkPlateNode_->setColor(done ? cocos2d::Color3B(240, 238, 216)
+                                          : cocos2d::Color3B(156, 134, 98));
+        }
+    }
+
+    // 6. 单工位高亮指示标
+    const bool hasTarget = (selectedStationIndex_ >= 0 &&
+                            selectedStationIndex_ < static_cast<int>(stations_.size()));
+    if (markerBall_ != nullptr)
+    {
+        markerBall_->setVisible(hasTarget);
+    }
+    if (markerRing_ != nullptr)
+    {
+        markerRing_->setVisible(hasTarget);
+    }
+    if (hasTarget)
+    {
+        const nmk::StationCell& target = stations_[selectedStationIndex_];
+        if (markerBall_ != nullptr)
+        {
+            markerBall_->setPosition3D(
+                {static_cast<float>(target.col), 1.25f, static_cast<float>(target.row)});
+        }
+        if (markerRing_ != nullptr)
+        {
+            markerRing_->setPosition3D(
+                {static_cast<float>(target.col), 0.65f, static_cast<float>(target.row)});
+        }
+    }
+
+    // 7. 左上角与底部 HUD 文本
+    if (topHudLabel_ != nullptr)
+    {
+        std::string topText = "NIGHT MARKET KITCHEN - Stage 3 (Level 1: Fried Egg)\n";
+        topText += selfCheckSummary_ + "\n";
+        topText += "Order: [Fried Egg x1]   |   Served: " + std::to_string(servedCount_) +
+                   "   |   Score: " + std::to_string(score_) + "\n";
+        topText += "Plates (" + std::string(conserved ? "4/4 OK" : "ERR") + "): Rack=" +
+                   std::to_string(rack) + " Hand=" + std::to_string(hand) +
+                   " Table=" + std::to_string(table) + " Plat=" + std::to_string(plating) +
+                   " Wait=" + std::to_string(awaiting) + " Ret=" + std::to_string(ret) +
+                   " Sink=" + std::to_string(sink) + "\n";
+        topText += "Controls: WASD Move | E Use/Return | Hold F at Sink | R Reset";
+        topHudLabel_->setString(topText);
+    }
+
+    if (bottomStatusLabel_ != nullptr)
+    {
+        std::string handStr = "Hand: Empty";
+        if (handKind_ == HandKind::Food)
+        {
+            handStr = "Hand: " + DescribeFoodItem(heldFood_);
+        }
+        else if (handKind_ == HandKind::Plate)
+        {
+            handStr = "Hand: " + DescribePlate(heldPlateId_, plateSystem_);
+        }
+
+        std::string targetStr = "Facing: None";
+        if (hasTarget)
+        {
+            const nmk::StationCell& target = stations_[selectedStationIndex_];
+            targetStr = "Facing: " + std::string(target.label);
+            if (target.kind == nmk::StationKind::EmptyTable)
+            {
+                targetStr += " #" + std::to_string(target.subIndex + 1);
+                if (!emptyTables_[target.subIndex].IsEmpty())
+                {
+                    targetStr += " [" + DescribeFoodItem(*emptyTables_[target.subIndex].Peek()) + "]";
+                }
+                else if (tablePlateIds_[target.subIndex] != nmk::kInvalidPlateId)
+                {
+                    targetStr += " [" + DescribePlate(tablePlateIds_[target.subIndex], plateSystem_) + "]";
+                }
+                else
+                {
+                    targetStr += " [Empty]";
+                }
+            }
+            else if (target.kind == nmk::StationKind::Wok)
+            {
+                targetStr += " #" + std::to_string(target.subIndex + 1);
+                const nmk::Item* p = woks_[target.subIndex].Peek();
+                targetStr += (p != nullptr) ? (" [" + DescribeFoodItem(*p) + "]") : " [Empty]";
+            }
+            else if (target.kind == nmk::StationKind::PlatingStation)
+            {
+                targetStr += platingStation_.HasPlate()
+                                 ? (" [" + DescribePlate(platingStation_.PlateOnStation(), plateSystem_) + "]")
+                                 : " [Empty]";
+            }
+            else if (target.kind == nmk::StationKind::DirtyReturn)
+            {
+                targetStr += returnQueue_.empty()
+                                 ? " [Empty]"
+                                 : (" [Next: #" + std::to_string(returnQueue_.front()) + "]");
+            }
+            else if (target.kind == nmk::StationKind::WashSink)
+            {
+                targetStr += (sinkId != nmk::kInvalidPlateId)
+                                 ? (" [#" + std::to_string(sinkId) + " - Hold F]")
+                                 : " [Empty]";
+            }
+            else if (target.kind == nmk::StationKind::PlateRack)
+            {
+                targetStr += " [" + std::to_string(rack) + " clean]";
+            }
+        }
+        bottomStatusLabel_->setString(handStr + "   |   " + targetStr);
+    }
+
+    if (feedbackLabel_ != nullptr)
+    {
+        feedbackLabel_->setString(feedbackText_);
+    }
+}
+
+void GameScene::refreshProgressBars()
+{
+    if (progressDraw_ == nullptr)
+    {
+        return;
+    }
+    progressDraw_->clear();
+
+    const auto visibleSize = cocos2d::Director::getInstance()->getVisibleSize();
+    const float barRight = visibleSize.width - 16.0f;
+    const float barWidth = 170.0f;
+    const float barHeight = 10.0f;
+    const float barLeft = barRight - barWidth;
+    const nmk::IngredientRule eggRule = nmk::RuleOf(nmk::IngredientId::Egg);
+
+    auto drawBar = [this, barLeft, barWidth, barHeight](
+                       float bottomY, float ratio, const cocos2d::Color4F& fillColor)
+    {
+        const float clamped = std::max(0.0f, std::min(1.0f, ratio));
+        progressDraw_->drawSolidRect(
+            {barLeft, bottomY}, {barLeft + barWidth, bottomY + barHeight},
+            cocos2d::Color4F(0.14f, 0.16f, 0.20f, 0.90f));
+        if (clamped > 0.0f)
+        {
+            progressDraw_->drawSolidRect(
+                {barLeft, bottomY}, {barLeft + barWidth * clamped, bottomY + barHeight},
+                fillColor);
+        }
+        progressDraw_->drawRect(
+            {barLeft, bottomY}, {barLeft + barWidth, bottomY + barHeight},
+            cocos2d::Color4F(0.70f, 0.72f, 0.76f, 0.90f));
+    };
+
+    // 2 口炒锅进度条
+    for (int i = 0; i < 2; ++i)
+    {
+        const float topY = visibleSize.height - 34.0f - i * 42.0f;
+        const float barBottom = topY - 28.0f;
+        const nmk::Item* item = woks_[i].Peek();
+        float ratio = 0.0f;
+        cocos2d::Color4F color(0.45f, 0.45f, 0.48f, 1.0f);
+        std::string label = "Wok " + std::to_string(i + 1) + ": Empty";
+
+        if (item != nullptr && item->count >= 1)
+        {
+            const nmk::FoodPiece& p = item->parts[0];
+            if (p.cook == nmk::CookState::Raw)
+            {
+                ratio = woks_[i].CookProgress();
+                color = cocos2d::Color4F(0.95f, 0.78f, 0.22f, 1.0f);
+                label = "Wok " + std::to_string(i + 1) + ": Cooking " +
+                        std::to_string(static_cast<int>(ratio * 100.0f)) + "%";
+            }
+            else if (p.cook == nmk::CookState::Cooked)
+            {
+                const float burnSpan = std::max(0.1f, eggRule.burnSeconds - eggRule.cookSeconds);
+                const float burnRemain = std::max(0.0f, eggRule.burnSeconds - p.heatSeconds);
+                ratio = std::max(0.0f, std::min(1.0f, burnRemain / burnSpan));
+                color = cocos2d::Color4F(0.24f, 0.84f, 0.36f, 1.0f);
+                label = "Wok " + std::to_string(i + 1) + ": COOKED! (burn " +
+                        FormatTenths(burnRemain) + "s)";
+            }
+            else
+            {
+                ratio = 1.0f;
+                color = cocos2d::Color4F(0.86f, 0.20f, 0.18f, 1.0f);
+                label = "Wok " + std::to_string(i + 1) + ": BURNT! Discard";
+            }
+        }
+        if (wokBarLabels_[i] != nullptr)
+        {
+            wokBarLabels_[i]->setString(label);
+        }
+        drawBar(barBottom, ratio, color);
+    }
+
+    // 洗盘水槽进度条
+    {
+        const float topY = visibleSize.height - 118.0f;
+        const float barBottom = topY - 28.0f;
+        const nmk::PlateId sinkId = plateSystem_.sinkPlate();
+        float ratio = 0.0f;
+        cocos2d::Color4F color(0.45f, 0.45f, 0.48f, 1.0f);
+        std::string label = "Sink: Empty";
+
+        if (sinkId != nmk::kInvalidPlateId)
+        {
+            const float washed = plateSystem_.washProgress(sinkId);
+            const float duration = plateSystem_.washDuration();
+            ratio = (duration > 0.0f) ? (washed / duration) : 1.0f;
+            const bool done = washed >= duration;
+            color = done ? cocos2d::Color4F(0.24f, 0.84f, 0.36f, 1.0f)
+                         : cocos2d::Color4F(0.26f, 0.72f, 0.94f, 1.0f);
+            label = done ? ("Sink #" + std::to_string(sinkId) + ": CLEAN! Press E")
+                         : ("Sink #" + std::to_string(sinkId) + ": " +
+                            FormatTenths(washed) + "/" + FormatTenths(duration) + "s (Hold F)");
+        }
+        if (sinkBarLabel_ != nullptr)
+        {
+            sinkBarLabel_->setString(label);
+        }
+        drawBar(barBottom, ratio, color);
+    }
+}
+// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] end ===

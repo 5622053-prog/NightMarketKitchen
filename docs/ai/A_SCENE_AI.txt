@@ -15,3 +15,24 @@ Validation evidence should be recorded after building and observing the window.
 Validation: scripts/build.ps1 completed with BUILD_OK on 2026-12-06. Launched using scripts/run.ps1 and visually observed Night Market - A at the center of the window. Changes are local on feat/a-scene-foundation.
 Integration assistance: resolved CMake source-list conflict while retaining A/B/C files; added startup self-check calls and visible PASS/FAIL results. See docs/checks/STAGE1.md for actual local validation. Teammate module authorship remains in their original commits.
 VS Code configuration assistance: enabled CMAKE_EXPORT_COMPILE_COMMANDS and added local ignored .vscode/c_cpp_properties.json pointing to the actual Debug database and MSVC. Build returned BUILD_OK. UI verification pending because Computer Use native pipe was unavailable.
+
+Stage 2 - temporary player (2026-12-07)
+At the user's request, Codex added a green DrawNode placeholder in Classes/World/GameScene.cpp, inside GameScene::init(). The node draws a 24 by 24 square around its local origin, then is positioned below the Stage 1 status label in the visible area and added to the scene. This step adds the visual placeholder; keyboard input and movement are later steps. Keep the related conversation for the course AI-use submission.
+
+Stage 2 - shared player member and D-key exercise (2026-12-08)
+The user declared player_, moveRight_, and update(float dt) in GameScene.h. At the user's request, Codex made GameScene.cpp use player_ consistently, completed the D-key press/release listeners, and implemented per-frame movement using update(float dt) and scheduleUpdate(). Keep the related conversation for the course AI-use submission.
+
+Stage 2 - four-direction WASD movement (2026-12-08)
+Building on the user's moveLeft_ declaration in GameScene.h, at the user's request Gemini (Antigravity) added moveUp_, moveDown_, and setMoveKey(KeyCode, bool) in Classes/World/GameScene.h and Classes/World/GameScene.cpp, unified press/release state tracking for W/A/S/D, and updated GameScene::update(float dt) to compute (x, y) direction offsets and update player_ position via setPosition(). Keep the related conversation for the course AI-use submission.
+
+Stage 2 - kitchen floor, wall/table obstacles, and collision blocking (2026-12-09)
+At the user's request, Gemini (Antigravity) added floorRect_, obstacles_, kPlayerHalfSize, and canMoveTo(float, float) in Classes/World/GameScene.h and Classes/World/GameScene.cpp. GameScene::init() now draws the kitchen floor area, one wall obstacle, and one table obstacle (with labels), while GameScene::update(float dt) checks X and Y candidate positions separately against the floor bounds and obstacle rectangles using cocos2d::Rect::intersectsRect() to block collisions and allow smooth edge sliding. Keep the related conversation for the course AI-use submission.
+
+Stage 2 - enlarge window resolution to 960x640 (2026-12-09)
+At the user's request, Gemini (Antigravity) updated designResolutionSize and smallResolutionSize in third_party/cocos-template/Classes/AppDelegate.cpp from 480x320 to 960x640, and scaled font sizes, floor/wall/table coordinates, kPlayerHalfSize (18.0f), and movement speed (220.0f) in Classes/World/GameScene.h and Classes/World/GameScene.cpp to match the larger desktop window. Keep the related conversation for the course AI-use submission.
+
+Stage 2 - A3 facing highlight, single-press E interaction, and B/C integration (2026-12-09)
+After merging origin/feat/b-stage2-pickup and origin/feat/c-stage2-plate-pickup into feat/a-stage2-movement, Gemini (Antigravity) implemented A3 in Classes/World/GameScene.h and Classes/World/GameScene.cpp: added Egg Crate, Plate Rack, and two Empty Tables as collision obstacles; tracked player facing direction with a visual marker; highlighted a single facing station within interaction range; handled single-press E key (ignoring key auto-repeat while held); maintained player hand state and per-plate location records (OnRack / InHand / OnTable); integrated B's EggCrate/EmptyTable/RunPickupSelfCheck and C's PlateSystem::pickFromRack; and rendered hand/table/rack visuals and refusal/success feedback messages. Keep the related conversation for the course AI-use submission.
+
+Stage 2 - full table recovery and consistent movement speed (2026-12-10)
+At the user's direction, Codex added a shared free-table check in GameScene. When all tables hold an egg or a plate, the egg crate and plate rack pause issuing items to an empty-handed player. The player can still retrieve items from tables. Movement now uses the normalized direction for the displacement on each axis, preserving the existing separate collision checks. Relevant files: Classes/World/GameScene.h and Classes/World/GameScene.cpp. Keep the related conversation for the course AI-use submission.

@@ -69,6 +69,9 @@ list(APPEND GAME_SOURCE
      Classes/Gameplay/PickupSelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
+     Classes/Plates/OrderBook.cpp
+     Classes/Plates/ScoreRules.cpp
+     Classes/Plates/OrderSelfCheck.cpp
      )
 list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
@@ -83,6 +86,9 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/PickupSelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
+     Classes/Plates/OrderBook.h
+     Classes/Plates/ScoreRules.h
+     Classes/Plates/OrderSelfCheck.h
      )
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml

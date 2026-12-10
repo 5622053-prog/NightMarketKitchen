@@ -67,6 +67,11 @@ list(APPEND GAME_SOURCE
      Classes/Gameplay/EggCrate.cpp
      Classes/Gameplay/EmptyTable.cpp
      Classes/Gameplay/PickupSelfCheck.cpp
+     Classes/Gameplay/FryingPan.cpp
+     Classes/Gameplay/TrashBin.cpp
+     Classes/Gameplay/FriedEggDish.cpp
+     Classes/Gameplay/PlatingStation.cpp
+     Classes/Gameplay/FriedEggSelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
      )
@@ -81,6 +86,12 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/EggCrate.h
      Classes/Gameplay/EmptyTable.h
      Classes/Gameplay/PickupSelfCheck.h
+     Classes/Gameplay/FryingPan.h
+     Classes/Gameplay/WokStation.h
+     Classes/Gameplay/TrashBin.h
+     Classes/Gameplay/FriedEggDish.h
+     Classes/Gameplay/PlatingStation.h
+     Classes/Gameplay/FriedEggSelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
      )

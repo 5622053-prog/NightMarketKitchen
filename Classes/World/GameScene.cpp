@@ -243,15 +243,15 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
 {
     cocos2d::Director::getInstance()->setClearColor({0.095f, 0.15f, 0.19f, 1.0f});
 
-    // A1: 固定斜俯视 3D 透视摄像机，保证全厨房（双锅、6空桌、出餐、洗盘）同框可见
+    // A1: 固定斜俯视 3D 透视摄像机，保证全厨房完整同框且顶部留出深色空域给 HUD 不遮挡雨棚/招牌
     auto* cam = cocos2d::Camera::createPerspective(
         35.0f, visibleSize.width / visibleSize.height, 0.1f, 80.0f);
     if (cam == nullptr)
     {
         return false;
     }
-    cam->setPosition3D({4.0f, 10.2f, 11.4f});
-    cam->lookAt({4.0f, 0.0f, 2.5f});
+    cam->setPosition3D({4.0f, 11.4f, 12.1f});
+    cam->lookAt({4.0f, 0.0f, 1.95f});
     cam->setCameraFlag(cocos2d::CameraFlag::USER1);
     cam->setDepth(-1);
     addChild(cam);
@@ -490,13 +490,13 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
 
 bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
 {
-    topHudLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 15);
+    topHudLabel_ = cocos2d::Label::createWithSystemFont("", "Arial", 14);
     if (topHudLabel_ == nullptr)
     {
         return false;
     }
     topHudLabel_->setAnchorPoint({0.0f, 1.0f});
-    topHudLabel_->setPosition(14.0f, visibleSize.height - 10.0f);
+    topHudLabel_->setPosition(14.0f, visibleSize.height - 8.0f);
     addChild(topHudLabel_, 3);
 
     progressDraw_ = cocos2d::DrawNode::create();

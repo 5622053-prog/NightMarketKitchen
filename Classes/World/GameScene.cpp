@@ -1,12 +1,10 @@
 #include "World/GameScene.h"
 #include "Gameplay/FoodSelfCheck.h"
 #include "Gameplay/FoodTypes.h"
-// === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
 #include "Gameplay/PickupSelfCheck.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
-// === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 #include "Plates/PlateSelfCheck.h"
 #include "Plates/PlateSystem.h"
 #include <string>
@@ -20,7 +18,6 @@ bool GameScene::init()
 
     const bool foodOk = nmk::RunFoodSelfCheck();
     const bool platesOk = nmk::RunPlateSelfCheck();
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     const bool pickupOk = nmk::RunPickupSelfCheck();
     CCLOG("Stage 2 - food: %s, plates: %s, pickup: %s",
           foodOk ? "PASS" : "FAIL",
@@ -31,7 +28,6 @@ bool GameScene::init()
     text += foodOk ? "\nFood: PASS" : "\nFood: FAIL";
     text += platesOk ? " | Plate: PASS" : " | Plate: FAIL";
     text += pickupOk ? " | Pickup: PASS" : " | Pickup: FAIL";
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
     auto title = cocos2d::Label::createWithSystemFont(
         text, "Arial", 18);
@@ -84,7 +80,6 @@ bool GameScene::init()
         addChild(wallLabel, 1);
     }
 
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     stations_.clear();
     emptyTables_.assign(2, nmk::EmptyTable{});
     tablePlateIds_.assign(2, nmk::kInvalidPlateId);
@@ -190,7 +185,6 @@ bool GameScene::init()
         return false;
     }
     addChild(itemsNode_, 2);
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
     player_ = cocos2d::DrawNode::create();
     if (player_ == nullptr)
@@ -206,7 +200,6 @@ bool GameScene::init()
                          origin.y + 160.0f);
     addChild(player_, 1);
 
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     facingMarker_ = cocos2d::DrawNode::create();
     if (facingMarker_ == nullptr)
     {
@@ -240,7 +233,6 @@ bool GameScene::init()
         feedbackLabel_->setPosition(origin.x + size.width / 2, origin.y + 18.0f);
         addChild(feedbackLabel_, 3);
     }
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
     auto keyboard = cocos2d::EventListenerKeyboard::create();
     if (keyboard == nullptr)
@@ -251,34 +243,28 @@ bool GameScene::init()
     keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
         setMoveKey(key, true);
-        // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
         if (key == cocos2d::EventKeyboard::KeyCode::KEY_E && !interactKeyDown_)
         {
             interactKeyDown_ = true;
             handleInteract();
         }
-        // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
     };
 
     keyboard->onKeyReleased = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
         setMoveKey(key, false);
-        // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
         if (key == cocos2d::EventKeyboard::KeyCode::KEY_E)
         {
             interactKeyDown_ = false;
         }
-        // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
     };
 
     getEventDispatcher()->addEventListenerWithSceneGraphPriority(keyboard, this);
     scheduleUpdate();
 
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     selectedStationIndex_ = findTargetStation();
     updateHighlight();
     refreshVisuals();
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
     return true;
 }
 
@@ -329,7 +315,6 @@ bool GameScene::canMoveTo(float centerX, float centerY) const
     return true;
 }
 
-// === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
 int GameScene::findTargetStation() const
 {
     const cocos2d::Vec2 playerPos = player_->getPosition();
@@ -398,6 +383,20 @@ void GameScene::updateHighlight()
     }
 }
 
+// === [本步新增：防止手满无处放] begin ===
+bool GameScene::hasEmptyTable() const
+{
+    for (std::size_t index = 0; index < emptyTables_.size(); ++index)
+    {
+        if (emptyTables_[index].IsEmpty() && tablePlateIds_[index] == nmk::kInvalidPlateId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+// === [本步新增：防止手满无处放] end ===
+
 void GameScene::handleInteract()
 {
     selectedStationIndex_ = findTargetStation();
@@ -409,6 +408,17 @@ void GameScene::handleInteract()
     }
 
     const Station &target = stations_[selectedStationIndex_];
+    // === [本步新增：防止手满无处放] begin ===
+    const bool isSupply = target.kind == StationKind::EggCrate ||
+                          target.kind == StationKind::PlateRack;
+    if (isSupply && handKind_ == HandKind::None && !hasEmptyTable())
+    {
+        feedbackText_ = "All tables are full. Pick up an item from a table first.";
+        refreshVisuals();
+        return;
+    }
+    // === [本步新增：防止手满无处放] end ===
+
     if (target.kind == StationKind::EggCrate)
     {
         interactWithEggCrate();
@@ -668,7 +678,6 @@ void GameScene::refreshVisuals()
         feedbackLabel_->setString(feedbackText_);
     }
 }
-// === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
 void GameScene::update(float dt)
 {
@@ -679,31 +688,30 @@ void GameScene::update(float dt)
 
     if (x != 0.0f || y != 0.0f)
     {
-        // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
         facing_.set(x, y);
         facing_.normalize();
         if (facingMarker_ != nullptr)
         {
             facingMarker_->setPosition(facing_ * (kPlayerHalfSize - 4.0f));
         }
-        // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 
+        // === [本步新增：统一斜向与直行速度] begin ===
         const float speed = 220.0f;
-
-        const float nextX = player_->getPositionX() + x * speed * dt;
+        const cocos2d::Vec2 step = facing_ * (speed * dt);
+        const float nextX = player_->getPositionX() + step.x;
         if (canMoveTo(nextX, player_->getPositionY()))
         {
             player_->setPositionX(nextX);
         }
 
-        const float nextY = player_->getPositionY() + y * speed * dt;
+        const float nextY = player_->getPositionY() + step.y;
         if (canMoveTo(player_->getPositionX(), nextY))
         {
             player_->setPositionY(nextY);
         }
+        // === [本步新增：统一斜向与直行速度] end ===
     }
 
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] begin ===
     const int nextTarget = findTargetStation();
     if (nextTarget != selectedStationIndex_)
     {
@@ -711,5 +719,4 @@ void GameScene::update(float dt)
         updateHighlight();
         refreshVisuals();
     }
-    // === [本步新增：A3面向高亮与E键取放蛋盘整合] end ===
 }

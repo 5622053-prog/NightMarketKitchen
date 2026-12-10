@@ -36,3 +36,7 @@ After merging origin/feat/b-stage2-pickup and origin/feat/c-stage2-plate-pickup 
 
 Stage 2 - full table recovery and consistent movement speed (2026-12-10)
 At the user's direction, Codex added a shared free-table check in GameScene. When all tables hold an egg or a plate, the egg crate and plate rack pause issuing items to an empty-handed player. The player can still retrieve items from tables. Movement now uses the normalized direction for the displacement on each axis, preserving the existing separate collision checks. Relevant files: Classes/World/GameScene.h and Classes/World/GameScene.cpp. Keep the related conversation for the course AI-use submission.
+
+Stage 2 - inline Chinese teaching comments (2026-12-10)
+At the user's request, Codex added Chinese block and inline comments directly to Classes/World/GameScene.h and GameScene.cpp, explaining the runtime order, C++ syntax, module ownership, and calls into B/C. No gameplay statements were changed. Non-comment token comparison passed before writing. Build verification is recorded separately after execution. Keep this conversation for the course AI-use submission.
+Validation: post-write non-comment code comparison passed for both scene files; scripts/build.ps1 returned BUILD_OK on 2026-12-10. No new manual gameplay check was needed for this comments-only edit. Changes remain local and uncommitted.

@@ -64,6 +64,9 @@ list(APPEND GAME_SOURCE
      Classes/World/GameScene.cpp
      Classes/Gameplay/FoodRules.cpp
      Classes/Gameplay/FoodSelfCheck.cpp
+     Classes/Gameplay/EggCrate.cpp
+     Classes/Gameplay/EmptyTable.cpp
+     Classes/Gameplay/PickupSelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
      )
@@ -75,6 +78,9 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/FoodRules.h
      Classes/Gameplay/FoodSlot.h
      Classes/Gameplay/FoodSelfCheck.h
+     Classes/Gameplay/EggCrate.h
+     Classes/Gameplay/EmptyTable.h
+     Classes/Gameplay/PickupSelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
      )

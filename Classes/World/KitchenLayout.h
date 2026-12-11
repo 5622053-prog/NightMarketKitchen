@@ -1,4 +1,3 @@
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] begin ===
 #pragma once
 
 #include <array>
@@ -12,7 +11,9 @@ constexpr int kLevel1Rows = 6;
 constexpr float kLevel1SpawnX = 4.0f;
 constexpr float kLevel1SpawnZ = 2.0f;
 
-// 工位类型枚举：覆盖第一关全部 17 个工位（含 6 张空桌与阶段四占位工位）
+// === [本步新增：阶段3收尾：地图注释校正] begin ===
+// 工位类型枚举：第一关实际有 18 个工位（含 6 张空桌与阶段四占位工位），本轮只校正数量注释
+// === [本步新增：阶段3收尾：地图注释校正] end ===
 enum class StationKind
 {
     EmptyTable = 0, // 空桌（共 6 张）
@@ -55,4 +56,3 @@ int FindTargetStation(const std::vector<StationCell>& stations,
                       float faceX,
                       float faceZ);
 } // namespace nmk
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] end ===

@@ -1,4 +1,3 @@
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] begin ===
 #include "World/KitchenLayout.h"
 
 #include <algorithm>
@@ -210,4 +209,3 @@ int FindTargetStation(const std::vector<StationCell>& stations,
     return bestIndex;
 }
 } // namespace nmk
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] end ===

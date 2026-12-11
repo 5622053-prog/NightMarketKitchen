@@ -1,0 +1,58 @@
+NightMarketKitchen / 第三阶段收尾与验收反馈
+核对日期：2026-12-11。范围：第一关煎蛋闭环；不表示整个期末项目已经完成。
+
+一、完成结果
+A 的 3D 厨房、角色、移动碰撞、六张空桌、双锅、装盘、垃圾桶、餐盘回收与 F 洗盘已经与 B/C 规则接通。
+C 的 OrderBook 正式接替 A 原先的临时交单判断。开局有两张煎蛋订单，成功交付一次只消除一张。
+计分统一读取 C 的 ScoreRules/OrderBook：煎蛋每份 1 分，2 张订单全部交完为 2 分。
+没有订单时拒收成品盘，原盘和分数保留。重开恢复 2 张订单、0 分、4 只净盘、空锅与空手。
+
+二、版本来源与个人贡献
+A/Gemini 基线：fe23987（3D 场景、完整工位、临时煎蛋交单与洗盘集成）。
+B 阶段三：fbe2233（FryingPan/WokStation、PlatingStation、TrashBin、FriedEggDish 及自检）。
+C 阶段三：14de11d（OrderBook、ScoreRules、OrderSelfCheck 及 CMake 登记）。
+收尾：Codex 根据队长授权集成 C，并只在 A 的场景中补充必要接线与中文旁注；B/C 原有实现和提交保留。
+每个成员的责任不等于该成员独立手写所有代码；AI 辅助范围按 docs/ai 和相关原始对话如实说明。
+
+三、本次修改记录（与 A fe23987 比较）
+1. 合入 C 的 6 个订单源/头文件及 CMake 登记；没有重写队友模块。
+2. GameScene.h：引入 OrderBook，增加 orderBook_，移除 A 重复保存的 score_。
+3. GameScene::init：增加订单自检，并在原 HUD 自检文字末尾显示 Order:PASS/FAIL。
+4. GameScene::resetScene：C 清空订单与分数后，生成两张煎蛋订单；A 交付次数归零。
+5. GameScene::interactWithServingCounter：调用 C 的 tryServe；成功才清手/转移盘位置，失败保留。
+6. GameScene::refreshVisuals：订单数和分数直接读 C，不再固定显示一张订单或自行加 100 分。
+所有本次新增/修改代码用成对“本步新增：阶段3收尾：接入C订单与统一计分”注释标明，并有关键语句旁注。
+7. KitchenLayout.h 将工位数注释从 17 校正为实际的 18；移除上一步旧标识。KitchenLayout.h/.cpp 去注释后代码完全一致。
+本轮没有调整地图布局、镜头、小动物、移动、按键、B 的锅规则或 C 的订单实现。
+
+四、实际验证证据
+正式 scripts/build.ps1：BUILD_OK；git diff --check：通过。
+实际 GameScene 链接后的 OpenGL 场景派发键盘事件：66 checks，0 failed。
+开局五类规则检查：Food、Plate、Pickup、Cook、Order 全部 PASS。
+其中餐盘模块 185 checks，0 failed；订单模块 49 checks，0 failed。
+66 项场景检查覆盖：直/斜走等速、中央桌碰撞、6 桌取放、净盘放回架、双锅独立熟/焦、半熟取回、无盘装菜拒绝、装盘、正确交单、空手/空盘拒交、原盘 3 秒回收、按 F 洗盘暂停/续洗/未满拒取、原盘复用、焦蛋丢弃、R 重开，以及真实两单逐张消除、无订单拒收和失败重试不刷分。
+检查了本轮 5 张实机截图：开局、加热、装盘、洗盘、重开；HUD 未遮挡关键厨房区域。
+验证方式是程序派发事件与截图检查，不冒充三名成员分别亲手操作；队友电脑上的环境仍需各自运行。
+临时自动化驱动沿用 Gemini 的场景测试框架，Codex 增加订单集成检查；没有把测试入口加入游戏启动路径。
+本机原始日志：课程目录 tmp/stage3-final/build.log 与 probe-result.log。
+本机实机截图：C:/Dev/NightMarketKitchen/build/Debug/stage3-review-shots/。
+
+五、组员复跑（在仓库根目录执行）
+git status --short --branch
+git switch main
+git pull --ff-only origin main
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1
+若 status 有自己的修改，先在自己的分支保存并提交；不要 reset --hard 或覆盖修改。
+人工检查：开局 Orders=2/Score=0 → 煎蛋装盘交付 → Orders=1/Score=1 → 原盘回收洗净 → 再交一份 → Orders=0/Score=2 → 额外成品盘拒收且保留 → R 恢复开局。
+
+六、队长本次只需先理解三个地方
+resetScene：为什么重开要清空订单与分数，再生成两张订单。
+interactWithServingCounter：A 为什么先传盘号给 C，并且只有返回 Ok 才能清手。
+refreshVisuals：画面为什么读取 OrderBook 的订单数与分数，而不在 A 再算一份。
+3D 摄像机、模型拼接、光照与全部渲染实现可之后分次学习；阶段二原理继续按已有顺序讲解。
+
+七、范围与后续
+阶段三完成的是可操作的煎蛋闭环；独立订单倒计时、完整第一关五菜、限时胜负、暂停/继续与结果页留给阶段四。
+第二张原创地图与另一套菜系留给阶段五；最终素材、文档、AI 对话、三项 C++ 特性说明与打包归阶段六核验。
+阶段三不能替代老师要求的全部基础功能，也不保证最终分数。

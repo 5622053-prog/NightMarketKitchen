@@ -1,4 +1,3 @@
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] begin ===
 #include "World/GameScene.h"
 
 #include "Gameplay/FoodRules.h"
@@ -7,6 +6,9 @@
 #include "Gameplay/FriedEggSelfCheck.h"
 #include "Gameplay/PickupSelfCheck.h"
 #include "Plates/PlateSelfCheck.h"
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+#include "Plates/OrderSelfCheck.h" // 引入 C 的订单自检，开局一并验证订单与洗盘规则
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
 
 #include <algorithm>
 #include <cmath>
@@ -164,11 +166,15 @@ bool GameScene::init()
         return false;
     }
 
-    // 1. 开局运行四项规则自检，确保 A/B/C 接口基线通过
+    // 1. 开局运行规则自检；自检使用局部测试对象，不影响本局玩家的盘子和订单
     const bool foodOk = nmk::RunFoodSelfCheck();
     const bool platesOk = nmk::RunPlateSelfCheck();
     const bool pickupOk = nmk::RunPickupSelfCheck();
     const bool cookingOk = nmk::RunFriedEggSelfCheck();
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    const bool ordersOk = nmk::RunOrderSelfCheck(); // 调用 C 的订单模块自检；返回 true 表示全部检查通过
+    CCLOG("Stage 3 - orders: %s", ordersOk ? "PASS" : "FAIL"); // 把 bool 转成 PASS/FAIL 写入日志
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
     CCLOG("Stage 3 - food: %s, plates: %s, pickup: %s, cooking: %s",
           foodOk ? "PASS" : "FAIL",
           platesOk ? "PASS" : "FAIL",
@@ -179,6 +185,9 @@ bool GameScene::init()
                         " Plate:" + std::string(platesOk ? "PASS" : "FAIL") +
                         " Pickup:" + std::string(pickupOk ? "PASS" : "FAIL") +
                         " Cook:" + std::string(cookingOk ? "PASS" : "FAIL");
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    selfCheckSummary_ += " Order:" + std::string(ordersOk ? "PASS" : "FAIL"); // += 在已有自检文字末尾接上订单结果
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
 
     // 2. 初始化地图数据与 3D / 2D 视图层
     stations_ = nmk::BuildLevel1Stations();
@@ -581,8 +590,12 @@ void GameScene::resetScene()
     plateLocations_.assign(plateSystem_.plateCount(), PlateLocation::OnRack);
     returnQueue_.clear();
 
-    score_ = 0;
-    servedCount_ = 0;
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    orderBook_.reset(); // C 清空旧订单和旧分数；重开时不沿用上一局结果
+    orderBook_.addFriedEggOrder(); // 添加第 1 张煎蛋订单，分值由 C 的 ScoreRules 提供
+    orderBook_.addFriedEggOrder(); // 再加第 2 张同菜订单，用来演示一次交单只消除一张
+    servedCount_ = 0; // A 的交付次数也回到 0；锅、盘、手持数据沿用本函数原来的重置
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
     feedbackText_ = "Stage 3: Take Egg -> Wok -> Plate -> Serve -> Wash (hold F). Press R to reset.";
 
     if (chef_ != nullptr)
@@ -969,49 +982,35 @@ void GameScene::interactWithPlatingStation()
 
 void GameScene::interactWithServingCounter()
 {
-    // TODO(C Stage3 OrderBook): 当前由 A 按阶段书第2页煎蛋核对规则直接调 PlateSystem::tryServe，
-    // 待 C 提交 OrderBook 后由 Codex 替换为 OrderBook 多单匹配与官方计分接口。
-    if (handKind_ != HandKind::Plate || heldPlateId_ == nmk::kInvalidPlateId)
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    // 运行顺序：按 E → handleInteract 确认是出餐口 → 本函数 → C 核对并消单 → A 更新盘位置 → 入口刷新画面。
+    if (handKind_ != HandKind::Plate || heldPlateId_ == nmk::kInvalidPlateId) // A 先保证传给 C 的是玩家手持的盘号
     {
-        feedbackText_ = (handKind_ == HandKind::Food)
+        feedbackText_ = (handKind_ == HandKind::Food) // 条件表达式：手持食物时提示先装盘，否则提示拿成品盘
                             ? "Refused serve: Plate the Cooked Egg at Plating Station first."
                             : "Refused serve: Carry a Fried Egg Plate to serve.";
-        return;
+        return; // 手里没有盘子，本次结束，不调用 C、不改变任何物品或订单
     }
 
-    const nmk::FoodTag expectedTag =
-        nmk::MakeTag(nmk::DishId::FriedEgg, nmk::CookState::Cooked);
-    if (plateSystem_.state(heldPlateId_) != nmk::PlateState::Loaded)
+    const nmk::OrderResult result = orderBook_.tryServe(heldPlateId_, plateSystem_); // 【A→C】传盘号与餐盘系统引用；C 核对整盘，成功才消一单、加分并启动原盘回收
+    if (result == nmk::OrderResult::Ok) // 只有 C 返回成功，A 才能清手和转移盘子的物理位置
     {
-        feedbackText_ = "Refused serve: " + DescribePlate(heldPlateId_, plateSystem_) +
-                        " has no cooked dish (kept).";
-        return;
+        const nmk::PlateId servedId = heldPlateId_; // 先保存原盘号；下面清手后仍需用它更新位置和提示
+        plateLocations_[servedId] = PlateLocation::AwaitingReturn; // A 记录该盘在等待回收；C 已负责盘状态和回收计时
+        heldPlateId_ = nmk::kInvalidPlateId; // 清除玩家手中的盘号，避免原盘同时出现在手中和回收流程
+        handKind_ = HandKind::None; // 手持类别同步改为空手
+        ++servedCount_; // 成功交付次数加 1；分数由 C 管理，这里不再写 score_ += 100
+        feedbackText_ = "Served Fried Egg on Plate #" + std::to_string(servedId) + // std::to_string 把数字变成可显示的文字
+                        "! Score: " + std::to_string(orderBook_.score()) + // 读取 C 的真实总分，煎蛋目前每份 1 分
+                        " | Orders left: " + std::to_string(orderBook_.orderCount()) + // 读取未完成订单数，不在 A 另存一份
+                        " (Plate returns dirty in 3s).";
     }
-    if (plateSystem_.itemCount(heldPlateId_) != 1 ||
-        plateSystem_.item(heldPlateId_, 0) != expectedTag)
+    else // NoOrder、空盘、错菜、生/焦菜等失败原因，都由 C 的结果枚举给出
     {
-        feedbackText_ = "Refused serve: Plate #" + std::to_string(heldPlateId_) +
-                        " does not match Fried Egg order.";
-        return;
+        feedbackText_ = "Refused serve: " + std::string(nmk::ToString(result)) + // 团队 ToString 将结果枚举转成提示文字
+                        " (plate, orders and score kept)."; // 失败时不清手、不移盘、不增加交付数；C 保证订单/盘/分不变
     }
-
-    nmk::FoodTag servedTag = nmk::kEmptyFoodTag;
-    const nmk::PlateResult result = plateSystem_.tryServe(heldPlateId_, &servedTag);
-    if (result == nmk::PlateResult::Ok)
-    {
-        const nmk::PlateId servedId = heldPlateId_;
-        plateLocations_[servedId] = PlateLocation::AwaitingReturn;
-        heldPlateId_ = nmk::kInvalidPlateId;
-        handKind_ = HandKind::None;
-        score_ += 100;
-        ++servedCount_;
-        feedbackText_ = "Served Fried Egg on Plate #" + std::to_string(servedId) +
-                        "! +100 pts (Plate returns dirty in 3s).";
-    }
-    else
-    {
-        feedbackText_ = "Refused serve: " + std::string(nmk::ToString(result)) + ".";
-    }
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
 }
 
 void GameScene::interactWithDirtyReturn()
@@ -1420,8 +1419,12 @@ void GameScene::refreshVisuals()
     {
         std::string topText = "NIGHT MARKET KITCHEN - Stage 3 (Level 1: Fried Egg)\n";
         topText += selfCheckSummary_ + "\n";
-        topText += "Order: [Fried Egg x1]   |   Served: " + std::to_string(servedCount_) +
-                   "   |   Score: " + std::to_string(score_) + "\n";
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+        topText += "Orders: " + std::to_string(orderBook_.orderCount()) + // HUD 直接查询 C，交一份后应显示 2→1→0
+                   " Fried Egg | Served: " + std::to_string(servedCount_) + // A 只提供已经成功交付的次数
+                   " | Score: " + std::to_string(orderBook_.score()) + "\n"; // 分数同样从 C 读取，避免界面与订单各算各的
+
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
         topText += "Plates (" + std::string(conserved ? "4/4 OK" : "ERR") + "): Rack=" +
                    std::to_string(rack) + " Hand=" + std::to_string(hand) +
                    " Table=" + std::to_string(table) + " Plat=" + std::to_string(plating) +
@@ -1606,4 +1609,3 @@ void GameScene::refreshProgressBars()
         drawBar(barBottom, ratio, color);
     }
 }
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] end ===

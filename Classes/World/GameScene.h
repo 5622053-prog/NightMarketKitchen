@@ -1,4 +1,3 @@
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] begin ===
 #pragma once
 
 #include "cocos2d.h"
@@ -8,7 +7,10 @@
 #include "Gameplay/PlatingStation.h"
 #include "Gameplay/TrashBin.h"
 #include "Gameplay/WokStation.h"
-#include "Plates/PlateSystem.h"
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+#include "Plates/PlateSystem.h" // C 的餐盘状态与盘号
+#include "Plates/OrderBook.h" // C 的订单簿：负责订单核对、消单和总分
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
 #include "World/KitchenLayout.h"
 
 #include <array>
@@ -67,7 +69,7 @@ private:
     void interactWithWok(int wokIndex);
     void interactWithPlateRack();
     void interactWithPlatingStation();
-    void interactWithServingCounter(); // 含 TODO(C Stage3 OrderBook) 单煎蛋交付核对钩子
+    void interactWithServingCounter(); // A 只接收操作与维护盘位置，交单和得分调用 C 的 OrderBook
     void interactWithDirtyReturn();
     void interactWithWashSink();
     void interactWithTrashBin();
@@ -151,10 +153,10 @@ private:
     std::vector<nmk::PlateId> tablePlateIds_;
     std::deque<nmk::PlateId> returnQueue_;
 
-    // TODO(C Stage3 OrderBook): 阶段 3 临时单煎蛋交单计分；待 C 提交 OrderBook 后由 Codex 接入替换
-    int score_ = 0;
-    int servedCount_ = 0;
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    nmk::OrderBook orderBook_; // C 的订单对象；总分只存这一处，A 不再另外保存 score_
+    int servedCount_ = 0; // A 记录本局成功交付次数，用于 HUD；只在 C 返回 Ok 后增加
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
     std::string selfCheckSummary_;
     std::string feedbackText_ = "WASD move | E interact | Hold F at Sink to wash | R reset.";
 };
-// === [本步新增：阶段3 3D斜俯视全工位与煎蛋洗盘闭环] end ===

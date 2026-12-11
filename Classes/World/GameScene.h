@@ -153,10 +153,10 @@ private:
     std::vector<nmk::PlateId> tablePlateIds_;
     std::deque<nmk::PlateId> returnQueue_;
 
-// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
     nmk::OrderBook orderBook_; // C 的订单对象；总分只存这一处，A 不再另外保存 score_
     int servedCount_ = 0; // A 记录本局成功交付次数，用于 HUD；只在 C 返回 Ok 后增加
-// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
+    // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
     std::string selfCheckSummary_;
     std::string feedbackText_ = "WASD move | E interact | Hold F at Sink to wash | R reset.";
 };

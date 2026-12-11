@@ -5,3 +5,9 @@ Initial Resources are official demo assets; replace them for the final game.
 Root CMakeLists.txt is adapted from the official template for external SDK use.
 Engine and third-party libraries live outside this repository.
 Team gameplay source will be placed in Classes; this starter is not a finished game.
+
+Additional Stage 3 3D placeholder models:
+- Resources/stall/block.c3t
+- Resources/stall/round.c3t
+Source: course early prototype directory output/night-stall/A-prototype/Resources/stall/
+Adopted in Stage 3 for lightweight 3D animal chef, counters, cookware, and food visuals.

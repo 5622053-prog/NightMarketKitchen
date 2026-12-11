@@ -62,18 +62,28 @@ list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
      Classes/World/GameScene.cpp
+     Classes/World/KitchenLayout.cpp
      Classes/Gameplay/FoodRules.cpp
      Classes/Gameplay/FoodSelfCheck.cpp
      Classes/Gameplay/EggCrate.cpp
      Classes/Gameplay/EmptyTable.cpp
      Classes/Gameplay/PickupSelfCheck.cpp
+     Classes/Gameplay/FryingPan.cpp
+     Classes/Gameplay/TrashBin.cpp
+     Classes/Gameplay/FriedEggDish.cpp
+     Classes/Gameplay/PlatingStation.cpp
+     Classes/Gameplay/FriedEggSelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
+     Classes/Plates/OrderBook.cpp
+     Classes/Plates/ScoreRules.cpp
+     Classes/Plates/OrderSelfCheck.cpp
      )
 list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
      Classes/World/GameScene.h
+     Classes/World/KitchenLayout.h
      Classes/Gameplay/FoodTypes.h
      Classes/Gameplay/FoodRules.h
      Classes/Gameplay/FoodSlot.h
@@ -81,8 +91,17 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/EggCrate.h
      Classes/Gameplay/EmptyTable.h
      Classes/Gameplay/PickupSelfCheck.h
+     Classes/Gameplay/FryingPan.h
+     Classes/Gameplay/WokStation.h
+     Classes/Gameplay/TrashBin.h
+     Classes/Gameplay/FriedEggDish.h
+     Classes/Gameplay/PlatingStation.h
+     Classes/Gameplay/FriedEggSelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
+     Classes/Plates/OrderBook.h
+     Classes/Plates/ScoreRules.h
+     Classes/Plates/OrderSelfCheck.h
      )
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml

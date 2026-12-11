@@ -1,10 +1,22 @@
 #pragma once
 
 #include "cocos2d.h"
-#include <vector>
 #include "Gameplay/EggCrate.h"
 #include "Gameplay/EmptyTable.h"
-#include "Plates/PlateSystem.h"
+#include "Gameplay/FryingPan.h"
+#include "Gameplay/PlatingStation.h"
+#include "Gameplay/TrashBin.h"
+#include "Gameplay/WokStation.h"
+// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+#include "Plates/PlateSystem.h" // C 的餐盘状态与盘号
+#include "Plates/OrderBook.h" // C 的订单簿：负责订单核对、消单和总分
+// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
+#include "World/KitchenLayout.h"
+
+#include <array>
+#include <deque>
+#include <string>
+#include <vector>
 
 class GameScene : public cocos2d::Scene
 {
@@ -15,24 +27,7 @@ public:
     void update(float dt) override;
 
 private:
-    void setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed);
-    bool canMoveTo(float centerX, float centerY) const;
-
-    enum class StationKind
-    {
-        EggCrate = 0,
-        PlateRack,
-        EmptyTable
-    };
-
-    struct Station
-    {
-        StationKind kind = StationKind::EmptyTable;
-        cocos2d::Rect rect;
-        int tableIndex = -1;
-        const char *label = "";
-    };
-
+    // 手持物品类别：空手 / 食物（来自 B） / 盘子（来自 C）
     enum class HandKind
     {
         None = 0,
@@ -40,57 +35,128 @@ private:
         Plate
     };
 
+    // A 统一维护每只盘号的物理位置，确保同一盘号同一时刻只在一个位置
     enum class PlateLocation
     {
-        OnRack = 0,
-        InHand,
-        OnTable
+        OnRack = 0,     // 在净盘架
+        InHand,         // 在玩家手中
+        OnTable,        // 暂存在 6 张空桌之一
+        AtPlating,      // 放在装盘台
+        AwaitingReturn, // 已交单，等待 3 秒回收计时
+        InReturn,       // 回到脏盘回收台等待领取
+        InSink          // 正在洗盘水槽中
     };
 
-    int findTargetStation() const;
-    void updateHighlight();
+    // 每张空桌上的 3D 物品挂件（食物占位球 + 盘子及盘内煎蛋占位）
+    struct TableVisualNodes
+    {
+        cocos2d::Sprite3D* food = nullptr;
+        cocos2d::Sprite3D* plate = nullptr;
+        cocos2d::Sprite3D* eggWhite = nullptr;
+        cocos2d::Sprite3D* eggYolk = nullptr;
+    };
+
+    // 场景构建与重开
+    bool buildWorldVisuals(const cocos2d::Size& visibleSize);
+    void buildStationDecor(const nmk::StationCell& cell);
+    bool buildHudVisuals(const cocos2d::Size& visibleSize);
+    void resetScene();
+
+    // 按键、交互分派与状态同步
+    void setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed);
     void handleInteract();
-    // === [本步新增：防止手满无处放] begin ===
-    bool hasEmptyTable() const;
-    // === [本步新增：防止手满无处放] end ===
     void interactWithEggCrate();
+    void interactWithWok(int wokIndex);
     void interactWithPlateRack();
+    void interactWithPlatingStation();
+    void interactWithServingCounter(); // A 只接收操作与维护盘位置，交单和得分调用 C 的 OrderBook
+    void interactWithDirtyReturn();
+    void interactWithWashSink();
+    void interactWithTrashBin();
     void interactWithEmptyTable(int tableIndex);
+    void syncReturnedPlates();
+
+    // 视觉刷新与统计辅助
     void refreshVisuals();
+    void refreshProgressBars();
+    bool checkPlateConservation(std::size_t& outRack,
+                                std::size_t& outHand,
+                                std::size_t& outTable,
+                                std::size_t& outPlating,
+                                std::size_t& outAwaiting,
+                                std::size_t& outReturn,
+                                std::size_t& outSink) const;
 
-    static constexpr float kPlayerHalfSize = 18.0f;
+    // 3D 世界节点
+    cocos2d::Node* world_ = nullptr;
+    cocos2d::Node* chef_ = nullptr;
+    cocos2d::Sprite3D* markerBall_ = nullptr;
+    cocos2d::Sprite3D* markerRing_ = nullptr;
 
-    cocos2d::DrawNode *player_ = nullptr;
-    cocos2d::Rect floorRect_;
-    std::vector<cocos2d::Rect> obstacles_;
+    // 手持 3D 挂件
+    cocos2d::Sprite3D* handFoodNode_ = nullptr;
+    cocos2d::Sprite3D* handPlateNode_ = nullptr;
+    cocos2d::Sprite3D* handEggWhiteNode_ = nullptr;
+    cocos2d::Sprite3D* handEggYolkNode_ = nullptr;
 
-    bool moveRight_ = false;
+    // 地图各工位动态 3D 挂件
+    std::array<TableVisualNodes, 6> tableVisuals_{};
+    std::array<cocos2d::Sprite3D*, 2> wokFoodNodes_{};
+    cocos2d::Sprite3D* platingPlateNode_ = nullptr;
+    cocos2d::Sprite3D* platingEggWhiteNode_ = nullptr;
+    cocos2d::Sprite3D* platingEggYolkNode_ = nullptr;
+    std::vector<cocos2d::Sprite3D*> rackPlateNodes_;
+    std::vector<cocos2d::Sprite3D*> returnPlateNodes_;
+    cocos2d::Sprite3D* sinkPlateNode_ = nullptr;
+
+    // 2D HUD 与进度条
+    cocos2d::Label* topHudLabel_ = nullptr;
+    cocos2d::Label* progressTitleLabel_ = nullptr;
+    std::array<cocos2d::Label*, 2> wokBarLabels_{};
+    cocos2d::Label* sinkBarLabel_ = nullptr;
+    cocos2d::Label* bottomStatusLabel_ = nullptr;
+    cocos2d::Label* feedbackLabel_ = nullptr;
+    cocos2d::DrawNode* progressDraw_ = nullptr;
+
+    // 移动与按键状态
+    float playerX_ = nmk::kLevel1SpawnX;
+    float playerZ_ = nmk::kLevel1SpawnZ;
+    float faceX_ = 0.0f;
+    float faceZ_ = 1.0f;
     bool moveLeft_ = false;
+    bool moveRight_ = false;
     bool moveUp_ = false;
     bool moveDown_ = false;
-
-    cocos2d::Vec2 facing_ = cocos2d::Vec2(0.0f, 1.0f);
-    cocos2d::DrawNode *facingMarker_ = nullptr;
-    cocos2d::DrawNode *highlightNode_ = nullptr;
-    cocos2d::DrawNode *itemsNode_ = nullptr;
-    cocos2d::Label *handStatusLabel_ = nullptr;
-    cocos2d::Label *feedbackLabel_ = nullptr;
-    cocos2d::Label *rackLabel_ = nullptr;
-    std::vector<cocos2d::Label *> tableItemLabels_;
-    cocos2d::Label *handItemLabel_ = nullptr;
-
-    std::vector<Station> stations_;
-    int selectedStationIndex_ = -1;
     bool interactKeyDown_ = false;
+    bool washKeyDown_ = false;
+    bool resetKeyDown_ = false;
 
+    // 工位列表与当前选中的单一工位下标
+    std::vector<nmk::StationCell> stations_;
+    int selectedStationIndex_ = -1;
+
+    // 玩家手持物品（由 A 管理位置，B/C 分别提供 Food 与 PlateId）
     HandKind handKind_ = HandKind::None;
     nmk::Item heldFood_;
     nmk::PlateId heldPlateId_ = nmk::kInvalidPlateId;
 
+    // B 的规则模块对象
     nmk::EggCrate eggCrate_;
     std::vector<nmk::EmptyTable> emptyTables_;
-    std::vector<nmk::PlateId> tablePlateIds_;
+    std::array<nmk::WokStation, 2> woks_{};
+    nmk::PlatingStation platingStation_;
+    nmk::TrashBin trashBin_;
+
+    // C 的餐盘系统与 A 的统一位置表
     nmk::PlateSystem plateSystem_;
     std::vector<PlateLocation> plateLocations_;
-    std::string feedbackText_ = "Walk with WASD, face a station, press E to interact.";
+    std::vector<nmk::PlateId> tablePlateIds_;
+    std::deque<nmk::PlateId> returnQueue_;
+
+    // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
+    nmk::OrderBook orderBook_; // C 的订单对象；总分只存这一处，A 不再另外保存 score_
+    int servedCount_ = 0; // A 记录本局成功交付次数，用于 HUD；只在 C 返回 Ok 后增加
+    // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
+    std::string selfCheckSummary_;
+    std::string feedbackText_ = "WASD move | E interact | Hold F at Sink to wash | R reset.";
 };

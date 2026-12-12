@@ -1,11 +1,11 @@
 ﻿// Classes/Plates/ScoreRules.h
-// 阶段 3：订单分值规则（C 维护）
+// 阶段 4：五道菜的分值规则（C 维护）
 //
-// 依据：最终要求/夜市游戏_第三阶段三人开发与验收任务单.pdf 第 2 页 C 部分
-//   「煎蛋订单……匹配才消除订单、加分」
+// 依据：最终要求/夜市游戏_第四阶段三天工作方针.pdf 第 4 页
+//   「煎蛋/炒饭各 1 分、蛋炒饭 2 分、牛肉炒饭 3 分、牛肉蛋炒饭 4 分」
 //
-// 阶段 3 只有煎蛋 1 分；阶段 4 扩到五道菜时，只改 ScoreRules.cpp 的 switch，
-// 其它文件不用动。
+// 注意：文档同时写明这些是“小组建议值，不是老师硬性规定”，试玩后只调参数。
+// 因此分值集中放在本文件的常量里，OrderBook / GameScene 不写死数字。
 
 #ifndef NIGHTMARKETKITCHEN_PLATES_SCORERULES_H
 #define NIGHTMARKETKITCHEN_PLATES_SCORERULES_H
@@ -14,10 +14,14 @@
 
 namespace nmk {
 
-// 煎蛋的基础分（阶段 3 唯一一道菜）
+// 初始建议分值；试玩后只改这里
 constexpr int kFriedEggScore = 1;
+constexpr int kFriedRiceScore = 1;
+constexpr int kEggFriedRiceScore = 2;
+constexpr int kBeefFriedRiceScore = 3;
+constexpr int kBeefEggFriedRiceScore = 4;
 
-// 按菜品返回分值；未知菜品返回 0（阶段 4 再补其它菜）
+// 按菜品返回分值；未知菜品返回 0
 int ScoreForDish(DishId dish);
 
 }  // namespace nmk

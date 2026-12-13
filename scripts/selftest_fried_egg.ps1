@@ -47,6 +47,7 @@ $sources = @(
     (Join-Path $packageClasses 'Gameplay\FryingPan.cpp'),
     (Join-Path $packageClasses 'Gameplay\TrashBin.cpp'),
     (Join-Path $packageClasses 'Gameplay\FriedEggDish.cpp'),
+    (Join-Path $packageClasses 'Gameplay\DishRules.cpp'),
     (Join-Path $packageClasses 'Gameplay\PlatingStation.cpp'),
     (Join-Path $packageClasses 'Gameplay\FriedEggSelfCheck.cpp'),
     (Join-Path $PSScriptRoot 'selftest_fried_egg.cpp')

@@ -21,7 +21,7 @@ enum class PlatingResult
 // 返回装盘台结果的英文名 供日志使用
 const char* ToString(PlatingResult result);
 
-// 记录台面净盘号并把手持熟煎蛋交给盘子系统的装盘台
+// 装盘台：PlateFood 保留熟煎蛋旧路径；PlateDish 接 C 给的菜号完成五菜装盘
 class PlatingStation
 {
 public:
@@ -39,6 +39,9 @@ public:
 
     // 把手中熟煎蛋装进台面净盘 成功才清空手中物品
     PlatingResult PlateFood(Item& hand, PlateSystem& plates);
+
+    // 把手中全部成熟的锅中食材按指定菜品装盘 成功才清空手中物品
+    PlatingResult PlateDish(Item& hand, DishId dish, PlateSystem& plates);
 
     // 清空台面记录
     void Clear();

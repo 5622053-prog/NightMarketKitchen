@@ -107,7 +107,7 @@ struct Item
     };
 
     Kind kind = Kind::None;
-    int count = 0;              // 有效件数 Piece 为 1 Skewer 为 2 Dish 为 1 到 3
+    int count = 0;              // 有效件数 Piece 为 1 到 3（锅中多原料）Skewer 为 2 Dish 为 1 到 3
     FoodPiece parts[3] = {};    // 食材内容 只用前 count 件
     DishId dish = DishId::None; // 成菜编号 仅 Dish 形态有效
 
@@ -148,7 +148,9 @@ enum class FoodResult
     ReceiverOccupied,
     InvalidFood,
     NotReadyToPlate,
-    BurntFood
+    BurntFood,
+    WokFull,
+    DuplicateIngredient
 };
 
 // 返回结果的英文名 供日志使用
@@ -172,6 +174,10 @@ inline const char* ToString(FoodResult result)
         return "NotReadyToPlate";
     case FoodResult::BurntFood:
         return "BurntFood";
+    case FoodResult::WokFull:
+        return "WokFull";
+    case FoodResult::DuplicateIngredient:
+        return "DuplicateIngredient";
     }
     return "Unknown";
 }

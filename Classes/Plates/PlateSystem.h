@@ -23,6 +23,7 @@
 // 状态循环（盘号 0..N-1 自创建起不变）：
 //
 //   Free ──tryPlate──▶ Loaded ──tryServe──▶ AwaitingReturn
+//                          └──tryDiscardDish──▶ Dirty（倒掉盘中菜）
 //     ▲                 │  ▲                        │ update 累计满 returnDelay_
 //     │                 │  └──tryAddItem（双拼补第二件）│
 //     │                 ▼                           ▼
@@ -139,6 +140,10 @@ public:
     // 只有 Loaded 且件数未满时成功；Free 的盘请先用 tryPlate。
     // 成功/失败都不改变已有件；盘满返回 PlateFull。
     PlateResult tryAddItem(PlateId id, FoodTag foodTag);
+
+    // 倒掉盘中菜：仅 Loaded 可用；清空内容并转为 Dirty（之后要洗）。
+    // 用于五菜多单时装错菜/订单超时，避免盘被永久占住。位置由 A 决定。
+    PlateResult tryDiscardDish(PlateId id);
 
     // 交单：A 传盘号；C 一次性结算后把原盘转入待回收。
     // 阶段 3 起，订单侧先用 itemCount()/item() 只读核对整盘内容，再调用本函数提交；

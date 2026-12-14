@@ -11,6 +11,7 @@
 
 #include "OrderBook.h"
 #include "PlateSystem.h"
+#include "ScoreRules.h"
 
 namespace nmk {
 namespace {
@@ -110,7 +111,7 @@ bool RunOrderSelfCheck() {
     plates.reset();
     check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok, "case8 cooked egg put on plate 0");
     check(book.tryServe(0, plates) == OrderResult::Ok, "case8 cooked fried egg served");
-    check(book.score() == 1, "case8 score becomes 1");
+    check(book.score() == kFriedEggScore, "case8 score becomes 1");
     check(book.orderCount() == 1u, "case8 one order left");
     check(plates.state(0) == PlateState::AwaitingReturn && plates.itemCount(0) == 0u,
           "case8 plate awaits return and holds nothing");
@@ -120,13 +121,13 @@ bool RunOrderSelfCheck() {
     // ---- 9. 同一只盘再交：拒绝，分数不重复 ----
     check(book.tryServe(0, plates) == OrderResult::PlateNotLoaded,
           "case9 the same plate cannot be served twice");
-    check(book.score() == 1 && book.orderCount() == 1u,
+    check(book.score() == kFriedEggScore && book.orderCount() == 1u,
           "case9 failed second serve keeps score and order");
 
     // ---- 10. 第二只盘交第二张订单，分数变 2 ----
     check(plates.tryPlate(1, kCookedEggTag) == PlateResult::Ok, "case10 cooked egg put on plate 1");
     check(book.tryServe(1, plates) == OrderResult::Ok, "case10 second order served");
-    check(book.score() == 2 && book.orderCount() == 0u, "case10 score is 2 and no order left");
+    check(book.score() == (2 * kFriedEggScore) && book.orderCount() == 0u, "case10 score is 2 and no order left");
     check(book.targetTag() == kEmptyFoodTag, "case10 no order means no target tag");
     check(book.tryServe(1, plates) == OrderResult::NoOrder,
           "case10 serving again after all orders is refused");
@@ -142,10 +143,10 @@ bool RunOrderSelfCheck() {
           "case11 plate 0 is free and empty again");
 
     book.addFriedEggOrder();
-    check(book.orderCount() == 1u && book.score() == 2, "case11 a new order is queued");
+    check(book.orderCount() == 1u && book.score() == (2 * kFriedEggScore), "case11 a new order is queued");
     check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
           "case11 the same plate takes a new fried egg");
-    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == 3,
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == (3 * kFriedEggScore),
           "case11 the same plate serves again and scores 3");
 
     // ---- 12. 重开：订单与分数清空，盘子也能重置 ----
@@ -235,7 +236,7 @@ bool RunStage4OrderSelfCheck() {
     book.addOrder(DishId::FriedEgg, 20.0f);
     check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
           "case15 cooked egg placed for the first of two orders");
-    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == 1,
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
           "case15 one fried egg order is served");
     check(book.orderCount() == 1u && book.orderIdAt(0) == 2u,
           "case15 the earliest order is consumed, the later one remains");
@@ -249,7 +250,7 @@ bool RunStage4OrderSelfCheck() {
           "case16 half a second remains and the order is still valid");
     check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
           "case16 cooked egg placed before the last-frame serve");
-    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == 1,
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
           "case16 serving on the last valid frame scores");
 
     book.reset();
@@ -273,20 +274,22 @@ bool RunStage4OrderSelfCheck() {
     book.addOrder(DishId::EggFriedRice, 30.0f);
     check(plates.tryPlate(0, kFriedRiceTag) == PlateResult::Ok,
           "case17 fried rice placed");
-    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == 1,
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
           "case17 fried rice is worth 1");
     check(book.targetTag() == MakeTag(DishId::BeefEggFriedRice, CookState::Cooked),
           "case17 next target is the beef egg fried rice");
     check(plates.tryPlate(1, MakeTag(DishId::BeefEggFriedRice, CookState::Cooked)) ==
               PlateResult::Ok,
           "case17 beef egg fried rice placed");
-    check(book.tryServe(1, plates) == OrderResult::Ok && book.score() == 5,
-          "case17 beef egg fried rice is worth 4, total 5");
+    check(book.tryServe(1, plates) == OrderResult::Ok &&
+              book.score() == kFriedRiceScore + kBeefEggFriedRiceScore,
+          "case17 beef egg fried rice adds its own score");
     check(plates.tryPlate(2, MakeTag(DishId::EggFriedRice, CookState::Cooked)) ==
               PlateResult::Ok,
           "case17 egg fried rice placed");
-    check(book.tryServe(2, plates) == OrderResult::Ok && book.score() == 7,
-          "case17 egg fried rice is worth 2, total 7");
+    check(book.tryServe(2, plates) == OrderResult::Ok &&
+              book.score() == kFriedRiceScore + kBeefEggFriedRiceScore + kEggFriedRiceScore,
+          "case17 egg fried rice adds its own score");
 
     book.reset();
     plates.reset();
@@ -294,8 +297,8 @@ bool RunStage4OrderSelfCheck() {
     check(plates.tryPlate(0, MakeTag(DishId::BeefFriedRice, CookState::Cooked)) ==
               PlateResult::Ok,
           "case17 beef fried rice placed");
-    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == 3,
-          "case17 beef fried rice is worth 3");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kBeefFriedRiceScore,
+          "case17 beef fried rice is worth kBeefFriedRiceScore");
 
     // ---- 18. 错菜不消单、不扣盘 ----
     book.reset();

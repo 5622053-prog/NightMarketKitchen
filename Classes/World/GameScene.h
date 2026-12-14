@@ -1,11 +1,9 @@
 #pragma once
 
 #include "cocos2d.h"
-// === [本步新增：阶段4场景交互] begin ===
 #include "Gameplay/RiceBin.h"
 #include "Gameplay/BeefBox.h"
 #include "Gameplay/CuttingBoard.h"
-// === [本步新增：阶段4场景交互] end ===
 #include "Gameplay/EggCrate.h"
 #include "Gameplay/EmptyTable.h"
 #include "Gameplay/FryingPan.h"
@@ -15,6 +13,7 @@
 #include "Plates/PlateSystem.h" // C 的餐盘状态与盘号
 #include "Plates/OrderBook.h" // C 的订单簿：负责订单核对、消单和总分
 #include "World/KitchenLayout.h"
+#include "World/RoundState.h"
 
 #include <array>
 #include <deque>
@@ -64,14 +63,22 @@ private:
     void buildStationDecor(const nmk::StationCell& cell);
     bool buildHudVisuals(const cocos2d::Size& visibleSize);
     void resetScene();
+// === [本步新增：阶段4订单与营业状态] begin ===
+    void addNextOrder();
+    void stopInput();
+    nmk::RoundState round_;
+    int nextDish_ = 0;       // 下一张订单在轮换表中的位置
+    float refillIn_ = 0.0f; // 补单的等待时间
+    bool pauseKeyDown_ = false;
+    bool interactPending_ = false; // 先推进本帧倒计时，再处理 E
+// === [本步新增：阶段4订单与营业状态] end ===
+
 
     // 按键、交互分派与状态同步
     void setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed);
     void handleInteract();
-// === [本步新增：阶段4场景交互] begin ===
     void takeIngredient(nmk::StationKind kind);
     void interactWithBoard();
-// === [本步新增：阶段4场景交互] end ===
     void interactWithWok(int wokIndex);
     void interactWithPlateRack();
     void interactWithPlatingStation();
@@ -115,14 +122,24 @@ private:
     std::vector<cocos2d::Sprite3D*> returnPlateNodes_;
     cocos2d::Sprite3D* sinkPlateNode_ = nullptr;
 
-    // 2D HUD 与进度条
+// === [本步新增：阶段4订单与计时界面] begin ===
+    // 每个工位和每张票只创建一次文字节点，刷新时直接更新内容。
     cocos2d::Label* topHudLabel_ = nullptr;
-    cocos2d::Label* progressTitleLabel_ = nullptr;
+    cocos2d::Label* clockLabel_ = nullptr;
+    std::array<cocos2d::Label*, 3> ordersHud_{};
+    std::array<cocos2d::Label*, 3> recipesHud_{};
+    std::array<cocos2d::Label*, 3> timesHud_{};
     std::array<cocos2d::Label*, 2> wokBarLabels_{};
+    std::array<cocos2d::Label*, 6> partsHud_{};
+    cocos2d::Label* boardLabel_ = nullptr;
     cocos2d::Label* sinkBarLabel_ = nullptr;
     cocos2d::Label* bottomStatusLabel_ = nullptr;
     cocos2d::Label* feedbackLabel_ = nullptr;
     cocos2d::DrawNode* progressDraw_ = nullptr;
+    cocos2d::DrawNode* curtain_ = nullptr; // 暂停与结算共用的遮罩
+    cocos2d::Label* resultTitle_ = nullptr;
+    cocos2d::Label* resultText_ = nullptr;
+// === [本步新增：阶段4订单与计时界面] end ===
 
     // 移动与按键状态
     float playerX_ = nmk::kLevel1SpawnX;
@@ -134,7 +151,7 @@ private:
     bool moveUp_ = false;
     bool moveDown_ = false;
     bool interactKeyDown_ = false;
-    bool washKeyDown_ = false;
+    bool workKeyDown_ = false;
     bool resetKeyDown_ = false;
 
     // 工位列表与当前选中的单一工位下标
@@ -147,12 +164,10 @@ private:
     nmk::PlateId heldPlateId_ = nmk::kInvalidPlateId;
 
     // B 的规则模块对象
-// === [本步新增：阶段4场景交互] begin ===
     nmk::RiceBin riceBin_;
     nmk::BeefBox beefBox_;
     nmk::CuttingBoard board_;
     cocos2d::Sprite3D* boardFood_ = nullptr;
-// === [本步新增：阶段4场景交互] end ===
     nmk::EggCrate eggCrate_;
     std::vector<nmk::EmptyTable> emptyTables_;
     std::array<nmk::WokStation, 2> woks_{};
@@ -168,5 +183,5 @@ private:
     nmk::OrderBook orderBook_; // C 的订单对象；总分只存这一处，A 不再另外保存 score_
     int servedCount_ = 0; // A 记录本局成功交付次数，用于 HUD；只在 C 返回 Ok 后增加
     std::string selfCheckSummary_;
-    std::string feedbackText_ = "WASD move | E interact | Hold F at Sink to wash | R reset.";
+    std::string feedbackText_;
 };

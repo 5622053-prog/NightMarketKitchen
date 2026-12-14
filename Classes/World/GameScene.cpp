@@ -1,4 +1,5 @@
 #include "World/GameScene.h"
+#include "World/KitchenText.h"
 
 #include "Gameplay/Stage4SelfCheck.h"
 #include "Plates/RecipeSelfCheck.h"
@@ -46,29 +47,8 @@ cocos2d::Sprite3D* CreateShape(cocos2d::Node* parent,
     return sprite;
 }
 
-// === [本步新增：阶段4场景交互] begin ===
-// 菜名只用于显示。配方和实际分值始终查询 C 的规则。
-const char* DishName(nmk::DishId dish)
-{
-    using nmk::DishId;
-    switch (dish)
-    {
-    case DishId::FriedEgg: return "煎蛋";
-    case DishId::FriedRice: return "炒饭";
-    case DishId::EggFriedRice: return "蛋炒饭";
-    case DishId::BeefFriedRice: return "牛肉炒饭";
-    case DishId::BeefEggFriedRice: return "牛肉蛋炒饭";
-    default: return "未知菜品";
-    }
-}
-
-std::string PieceName(const nmk::FoodPiece& p)
-{
-    if (p.id == nmk::IngredientId::Rice) return "米饭";
-    if (p.id == nmk::IngredientId::Egg) return "鸡蛋";
-    return p.cut == nmk::CutState::Cuted ? "牛肉丁" : "整块牛肉";
-}
-
+using nmk::DishName;
+using nmk::PieceName;
 std::string DescribeFoodItem(const nmk::Item& item)
 {
     if (item.kind == nmk::Item::Kind::Dish) return DishName(item.dish);
@@ -100,7 +80,6 @@ cocos2d::Color3B ColorForFoodItem(const nmk::Item& item)
     if (item.parts[0].id == nmk::IngredientId::Egg) return {252, 191, 133};
     return {255, 244, 214};
 }
-// === [本步新增：阶段4场景交互] end ===
 // 按 C 的 PlateSystem 状态返回盘子描述
 std::string DescribePlate(nmk::PlateId id, const nmk::PlateSystem& plates)
 {
@@ -123,7 +102,7 @@ std::string DescribePlate(nmk::PlateId id, const nmk::PlateSystem& plates)
     case nmk::PlateState::Washing:
         return "洗盘中 " + suffix;
     }
-    return "Plate " + suffix;
+    return "餐盘 " + suffix;
 }
 
 // 按盘子状态决定 3D 盘体颜色（净盘洁白 / 脏盘或洗中灰褐）
@@ -137,7 +116,6 @@ cocos2d::Color3B ColorForPlate(nmk::PlateId id, const nmk::PlateSystem& plates)
     return cocos2d::Color3B(240, 238, 216);
 }
 
-// === [本步新增：阶段4场景交互] begin ===
 // 共用盘面模型。用金黄、米白、棕色区分配料，准确菜名显示在手持提示中。
 bool ShowDish(nmk::PlateId id, const nmk::PlateSystem& plates,
               cocos2d::Sprite3D* base, cocos2d::Sprite3D* topping)
@@ -155,13 +133,6 @@ bool ShowDish(nmk::PlateId id, const nmk::PlateSystem& plates,
                           dish == nmk::DishId::FriedRice ? cocos2d::Color3B(255, 242, 188) :
                           cocos2d::Color3B(255, 165, 10));
     return true;
-}
-// === [本步新增：阶段4场景交互] end ===
-std::string FormatTenths(float seconds)
-{
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "%.1f", seconds);
-    return std::string(buf);
 }
 } // namespace
 
@@ -195,7 +166,7 @@ bool GameScene::init()
         return false;
     }
 
-    // 3. 注册键盘监听（WASD 移动，E 单次防连发，F 长按洗盘，R 重开）
+    // 3. 注册键盘监听（WASD 移动，E 单次防连发，F 切配或洗盘，P 暂停或继续，R 重开）
     auto* keyboard = cocos2d::EventListenerKeyboard::create();
     if (keyboard == nullptr)
     {
@@ -204,33 +175,44 @@ bool GameScene::init()
 
     keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
-        setMoveKey(key, true);
-        if (key == cocos2d::EventKeyboard::KeyCode::KEY_E && !interactKeyDown_)
-        {
-            interactKeyDown_ = true;
-            handleInteract();
-        }
-        else if (key == cocos2d::EventKeyboard::KeyCode::KEY_F)
-        {
-            washKeyDown_ = true;
-        }
-        else if (key == cocos2d::EventKeyboard::KeyCode::KEY_R && !resetKeyDown_)
+    // === [本步新增：阶段4订单与营业状态] begin ===
+        using Key = cocos2d::EventKeyboard::KeyCode;
+        if (key == Key::KEY_R && !resetKeyDown_)
         {
             resetKeyDown_ = true;
             resetScene();
+            return;
         }
+        if (key == Key::KEY_P && !pauseKeyDown_)
+        {
+            pauseKeyDown_ = true;
+            round_.togglePause();
+            stopInput(); // 避免暂停前按住的方向和加工键继续生效
+            refreshProgressBars();
+            return;
+        }
+        if (!round_.playing()) return;
+        setMoveKey(key, true);
+        if (key == Key::KEY_E && !interactKeyDown_)
+        {
+            interactKeyDown_ = true;
+            interactPending_ = true; // 本帧只受理一次，不在按键回调里直接结算
+        }
+        if (key == Key::KEY_F) workKeyDown_ = true;
+    // === [本步新增：阶段4订单与营业状态] end ===
     };
 
     keyboard->onKeyReleased = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
         setMoveKey(key, false);
+        if (key == cocos2d::EventKeyboard::KeyCode::KEY_P) pauseKeyDown_ = false;
         if (key == cocos2d::EventKeyboard::KeyCode::KEY_E)
         {
             interactKeyDown_ = false;
         }
         else if (key == cocos2d::EventKeyboard::KeyCode::KEY_F)
         {
-            washKeyDown_ = false;
+            workKeyDown_ = false;
         }
         else if (key == cocos2d::EventKeyboard::KeyCode::KEY_R)
         {
@@ -345,7 +327,7 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
                 cocos2d::Color3B(246, 216, 163));
     CreateShape(chef_, true, {0.0f, 0.78f, 0.30f}, {0.095f, 0.075f, 0.065f}, dark);
 
-    // 厨师右前方的手持 3D 挂件（食物、盘子与盘上煎蛋）
+    // 厨师右前方的手持 3D 挂件（食物、盘子与盘上成品）
     handFoodNode_ = CreateShape(chef_, true, {0.28f, 0.44f, 0.30f}, {0.25f, 0.22f, 0.25f},
                                 cocos2d::Color3B(255, 244, 214));
     handPlateNode_ = CreateShape(chef_, true, {0.28f, 0.43f, 0.32f}, {0.42f, 0.08f, 0.42f},
@@ -497,78 +479,31 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
     }
 }
 
-bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
+// === [本步新增：阶段4订单与营业状态] begin ===
+void GameScene::stopInput()
 {
-    topHudLabel_ = cocos2d::Label::createWithSystemFont("", "Microsoft YaHei", 14);
-    if (topHudLabel_ == nullptr)
-    {
-        return false;
-    }
-    topHudLabel_->setAnchorPoint({0.0f, 1.0f});
-    topHudLabel_->setPosition(14.0f, visibleSize.height - 8.0f);
-    addChild(topHudLabel_, 3);
-
-    progressDraw_ = cocos2d::DrawNode::create();
-    if (progressDraw_ == nullptr)
-    {
-        return false;
-    }
-    addChild(progressDraw_, 3);
-
-    const float panelRight = visibleSize.width - 16.0f;
-    progressTitleLabel_ = cocos2d::Label::createWithSystemFont(
-        "Wok & Sink Progress", "Microsoft YaHei", 14);
-    if (progressTitleLabel_ == nullptr)
-    {
-        return false;
-    }
-    progressTitleLabel_->setAnchorPoint({1.0f, 1.0f});
-    progressTitleLabel_->setPosition(panelRight, visibleSize.height - 10.0f);
-    addChild(progressTitleLabel_, 3);
-
-    for (int i = 0; i < 2; ++i)
-    {
-        wokBarLabels_[i] = cocos2d::Label::createWithSystemFont("", "Microsoft YaHei", 13);
-        if (wokBarLabels_[i] == nullptr)
-        {
-            return false;
-        }
-        wokBarLabels_[i]->setAnchorPoint({1.0f, 1.0f});
-        wokBarLabels_[i]->setPosition(panelRight, visibleSize.height - 34.0f - i * 42.0f);
-        addChild(wokBarLabels_[i], 3);
-    }
-
-    sinkBarLabel_ = cocos2d::Label::createWithSystemFont("", "Microsoft YaHei", 13);
-    if (sinkBarLabel_ == nullptr)
-    {
-        return false;
-    }
-    sinkBarLabel_->setAnchorPoint({1.0f, 1.0f});
-    sinkBarLabel_->setPosition(panelRight, visibleSize.height - 118.0f);
-    addChild(sinkBarLabel_, 3);
-
-    bottomStatusLabel_ = cocos2d::Label::createWithSystemFont("", "Microsoft YaHei", 15);
-    if (bottomStatusLabel_ == nullptr)
-    {
-        return false;
-    }
-    bottomStatusLabel_->setPosition(visibleSize.width * 0.5f, 42.0f);
-    addChild(bottomStatusLabel_, 3);
-
-    feedbackLabel_ = cocos2d::Label::createWithSystemFont("", "Microsoft YaHei", 15);
-    if (feedbackLabel_ == nullptr)
-    {
-        return false;
-    }
-    feedbackLabel_->setColor(cocos2d::Color3B(255, 232, 130));
-    feedbackLabel_->setPosition(visibleSize.width * 0.5f, 18.0f);
-    addChild(feedbackLabel_, 3);
-
-    return true;
+    moveLeft_ = moveRight_ = moveUp_ = moveDown_ = false;
+    interactPending_ = false;
+    workKeyDown_ = false;
 }
+
+void GameScene::addNextOrder()
+{
+    // 顺序固定，方便首次试玩先学简单菜。只排菜号，不重复实现配方。
+    using nmk::DishId;
+    static const std::array<DishId, 5> menu{
+        DishId::FriedEgg, DishId::FriedRice, DishId::EggFriedRice,
+        DishId::BeefFriedRice, DishId::BeefEggFriedRice
+    };
+    if (orderBook_.addOrder(menu[nextDish_]))
+        nextDish_ = (nextDish_ + 1) % static_cast<int>(menu.size());
+}
+// === [本步新增：阶段4订单与营业状态] end ===
 
 void GameScene::resetScene()
 {
+    round_.reset();
+    stopInput();
     playerX_ = nmk::kLevel1SpawnX;
     playerZ_ = nmk::kLevel1SpawnZ;
     faceX_ = 0.0f;
@@ -591,11 +526,15 @@ void GameScene::resetScene()
     plateLocations_.assign(plateSystem_.plateCount(), PlateLocation::OnRack);
     returnQueue_.clear();
 
-    orderBook_.reset(); // C 清空旧订单和旧分数；重开时不沿用上一局结果
-    orderBook_.addFriedEggOrder(); // 添加第 1 张煎蛋订单，分值由 C 的 ScoreRules 提供
-    orderBook_.addFriedEggOrder(); // 再加第 2 张同菜订单，用来演示一次交单只消除一张
-    servedCount_ = 0; // A 的交付次数也回到 0；锅、盘、手持数据沿用本函数原来的重置
-    feedbackText_ = "Stage 3: Take Egg -> Wok -> Plate -> Serve -> Wash (hold F). Press R to reset.";
+    // === [本步新增：阶段4订单与营业状态] begin ===
+    orderBook_.reset();
+    servedCount_ = 0;
+    nextDish_ = 0;
+    addNextOrder();  // 开局先出两单，第三单错峰进来
+    addNextOrder();
+    refillIn_ = 6.0f;
+    feedbackText_ = "先从右下角拿净盘，放到右上方装盘台。牛肉要先切丁。";
+    // === [本步新增：阶段4订单与营业状态] end ===
 
     if (chef_ != nullptr)
     {
@@ -632,8 +571,37 @@ void GameScene::setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed)
 
 void GameScene::update(float dt)
 {
-    // 1. 使用同一份帧间隔 dt 推进移动与 B/C 状态机，防止切窗瞬间大跳跃
-    const float stepDt = std::min(dt, 0.05f);
+    // === [本步新增：阶段4订单与营业状态] begin ===
+    // 暂停、结算后不推进任何模块。与移动一样，切窗时限制单帧最大步长。
+    if (!round_.playing()) return;
+    const float stepDt = round_.advance(std::min(dt, 0.05f));
+    const auto oldCount = orderBook_.orderCount();
+    orderBook_.update(stepDt);
+    const bool expired = orderBook_.orderCount() < oldCount;
+    if (round_.finished())
+    {
+        stopInput(); // 最后一帧不能交单或触发按键
+        refreshProgressBars();
+        return;
+    }
+    const bool usedStation = interactPending_;
+    std::string actionMessage;
+    if (interactPending_)
+    {
+        interactPending_ = false;
+        handleInteract(); // 先移除过期单，再处理交单
+        actionMessage = feedbackText_;
+    }
+    if (orderBook_.orderCount() < nmk::kMaxOrders)
+    {
+        refillIn_ -= stepDt;
+        if (refillIn_ <= 0)
+        {
+            addNextOrder();
+            refillIn_ = 6.0f;
+        }
+    }
+    // === [本步新增：阶段4订单与营业状态] end ===
 
     const float dx = (moveRight_ ? 1.0f : 0.0f) - (moveLeft_ ? 1.0f : 0.0f);
     const float dz = (moveDown_ ? 1.0f : 0.0f) - (moveUp_ ? 1.0f : 0.0f);
@@ -659,7 +627,7 @@ void GameScene::update(float dt)
         }
     }
 
-    // 2. 更新选中工位并判断此刻是否正面向水槽长按 F 洗盘
+    // 2. 同一时刻只允许对一个工位持续操作
     const int nextTarget = nmk::FindTargetStation(
         stations_, playerX_, playerZ_, faceX_, faceZ_);
     bool needRefreshVisuals = (nextTarget != selectedStationIndex_);
@@ -670,12 +638,11 @@ void GameScene::update(float dt)
         selectedStationIndex_ < static_cast<int>(stations_.size()) &&
         stations_[selectedStationIndex_].kind == nmk::StationKind::WashSink;
     const bool washHeld =
-        washKeyDown_ && facingSink && (plateSystem_.sinkPlate() != nmk::kInvalidPlateId);
+        workKeyDown_ && facingSink && (plateSystem_.sinkPlate() != nmk::kInvalidPlateId);
 
-// === [本步新增：阶段4场景交互] begin ===
     // F 根据面前工位决定用途。松开或走远只停止推进，进度留在工位上。
     const bool wasCut = board_.IsCut();
-    const bool cutting = washKeyDown_ && handKind_ == HandKind::None &&
+    const bool cutting = workKeyDown_ && handKind_ == HandKind::None &&
         nextTarget >= 0 && stations_[nextTarget].kind == nmk::StationKind::CuttingBoard;
     board_.Update(stepDt, cutting);
     if (!wasCut && board_.IsCut())
@@ -702,7 +669,6 @@ void GameScene::update(float dt)
     const auto previous = returnQueue_.size();
     syncReturnedPlates();
     if (returnQueue_.size() != previous) needRefreshVisuals = true;
-// === [本步新增：阶段4场景交互] end ===
 
     // 检查是否正在等待洗盘满 3 秒以同步水槽白盘颜色
     const nmk::PlateId sinkId = plateSystem_.sinkPlate();
@@ -712,6 +678,14 @@ void GameScene::update(float dt)
         needRefreshVisuals = true;
     }
 
+    if (usedStation) feedbackText_ = actionMessage; // 交互反馈优先于同帧的自动回收通知
+    if (expired)
+    {
+        // 与有效交单同时发生时，仍要告诉玩家本次操作的结果。
+        if (usedStation) feedbackText_ += "  有订单超时。";
+        else feedbackText_ = "有订单超时，已移除。请核对剩余订单。";
+        needRefreshVisuals = true;
+    }
     if (needRefreshVisuals)
     {
         refreshVisuals();
@@ -787,7 +761,6 @@ void GameScene::handleInteract()
     refreshProgressBars();
 }
 
-// === [本步新增：阶段4场景交互] begin ===
 // 三种原料共用空手检查，具体物品由 B 的供给工位写入。
 void GameScene::takeIngredient(nmk::StationKind kind)
 {
@@ -835,7 +808,6 @@ void GameScene::interactWithBoard()
     }
     else feedbackText_ = "砧板是空的，先去牛肉箱取肉。";
 }
-// === [本步新增：阶段4场景交互] end ===
 
 void GameScene::interactWithWok(int wokIndex)
 {
@@ -962,7 +934,6 @@ void GameScene::interactWithPlatingStation()
 
     if (handKind_ == HandKind::Food)
     {
-// === [本步新增：阶段4场景交互] begin ===
         // C 根据真实原料识别成品，B 只负责把通过检查的菜放到盘里。
         const auto match = nmk::CheckRecipe(heldFood_);
         if (match.result != nmk::RecipeResult::Ok)
@@ -984,7 +955,6 @@ void GameScene::interactWithPlatingStation()
         else feedbackText_ = platingStation_.HasPlate() ? "台上的盘子已经装菜了。" : "装盘台缺净盘，可先把菜放在空桌上。";
         return;
     }
-// === [本步新增：阶段4场景交互] end ===
 
     nmk::PlateId takenId = nmk::kInvalidPlateId;
     const nmk::PlatingResult result = platingStation_.TakePlate(takenId);
@@ -1004,7 +974,6 @@ void GameScene::interactWithPlatingStation()
 void GameScene::interactWithServingCounter()
 {
     // 运行顺序：按 E → handleInteract 确认是出餐口 → 本函数 → C 核对并消单 → A 更新盘位置 → 入口刷新画面。
-// === [本步新增：阶段4场景交互] begin ===
     if (handKind_ != HandKind::Plate || heldPlateId_ == nmk::kInvalidPlateId)
     {
         feedbackText_ = "请先装盘，端着成品到出餐口。";
@@ -1027,7 +996,6 @@ void GameScene::interactWithServingCounter()
     else
         feedbackText_ = "没有匹配的有效订单，未得分。可暂放或去垃圾桶倒菜。";
 }
-// === [本步新增：阶段4场景交互] end ===
 
 void GameScene::interactWithDirtyReturn()
 {
@@ -1428,41 +1396,30 @@ void GameScene::refreshVisuals()
         }
     }
 
-    // 7. 左上角与底部 HUD 文本
-    if (topHudLabel_ != nullptr)
-    {
-        std::string topText = "NIGHT MARKET KITCHEN - Stage 3 (Level 1: Fried Egg)\n";
-        topText += selfCheckSummary_ + "\n";
-        topText += "Orders: " + std::to_string(orderBook_.orderCount()) + // HUD 直接查询 C，交一份后应显示 2→1→0
-                   " Fried Egg | Served: " + std::to_string(servedCount_) + // A 只提供已经成功交付的次数
-                   " | Score: " + std::to_string(orderBook_.score()) + "\n"; // 分数同样从 C 读取，避免界面与订单各算各的
-
-        topText += "Plates (" + std::string(conserved ? "4/4 OK" : "ERR") + "): Rack=" +
-                   std::to_string(rack) + " Hand=" + std::to_string(hand) +
-                   " Table=" + std::to_string(table) + " Plat=" + std::to_string(plating) +
-                   " Wait=" + std::to_string(awaiting) + " Ret=" + std::to_string(ret) +
-                   " Sink=" + std::to_string(sink) + "\n";
-        topText += "Controls: WASD Move | E Use/Return | Hold F at Sink | R Reset";
-        topHudLabel_->setString(topText);
-    }
+    // === [本步新增：阶段4订单与计时界面] begin ===
+    // 场景只管理位置。积分和剩余时间由 HUD 读取对应系统。
+    topHudLabel_->setString(!conserved ? "餐盘数量异常" : !selfCheckSummary_.empty() ?
+        "模块自检失败" : "净盘 " + std::to_string(rack) + "    回收 " + std::to_string(ret) +
+        "    已交 " + std::to_string(servedCount_));
+    // === [本步新增：阶段4订单与计时界面] end ===
 
     if (bottomStatusLabel_ != nullptr)
     {
-        std::string handStr = "Hand: Empty";
+        std::string handStr = "手持   空";
         if (handKind_ == HandKind::Food)
         {
-            handStr = "Hand: " + DescribeFoodItem(heldFood_);
+            handStr = "手持   " + DescribeFoodItem(heldFood_);
         }
         else if (handKind_ == HandKind::Plate)
         {
-            handStr = "Hand: " + DescribePlate(heldPlateId_, plateSystem_);
+            handStr = "手持   " + DescribePlate(heldPlateId_, plateSystem_);
         }
 
-        std::string targetStr = "Facing: None";
+        std::string targetStr = "附近无工位";
         if (hasTarget)
         {
             const nmk::StationCell& target = stations_[selectedStationIndex_];
-            targetStr = "Facing: " + std::string(target.label);
+            targetStr = "面向   " + std::string(nmk::StationName(target.kind));
             if (target.kind == nmk::StationKind::EmptyTable)
             {
                 targetStr += " #" + std::to_string(target.subIndex + 1);
@@ -1476,148 +1433,60 @@ void GameScene::refreshVisuals()
                 }
                 else
                 {
-                    targetStr += " [Empty]";
+                    targetStr += " [空]";
                 }
+            }
+            else if (target.kind == nmk::StationKind::CuttingBoard)
+            {
+                targetStr += board_.IsEmpty() ? " [空]" : board_.IsCut() ? " [已切好]" : " [按住 F 切丁]";
             }
             else if (target.kind == nmk::StationKind::Wok)
             {
                 targetStr += " #" + std::to_string(target.subIndex + 1);
                 const nmk::Item* p = woks_[target.subIndex].Peek();
-                targetStr += (p != nullptr) ? (" [" + DescribeFoodItem(*p) + "]") : " [Empty]";
+                // 左右面板显示逐项熟度，底栏只列原料，避免和火候进度不同步。
+                targetStr += " [";
+                if (p == nullptr) targetStr += "空";
+                else for (int j = 0; j < p->count; ++j)
+                {
+                    if (j > 0) targetStr += "+";
+                    targetStr += PieceName(p->parts[j]);
+                }
+                targetStr += "]";
             }
             else if (target.kind == nmk::StationKind::PlatingStation)
             {
                 targetStr += platingStation_.HasPlate()
                                  ? (" [" + DescribePlate(platingStation_.PlateOnStation(), plateSystem_) + "]")
-                                 : " [Empty]";
+                                 : " [空]";
             }
             else if (target.kind == nmk::StationKind::DirtyReturn)
             {
                 targetStr += returnQueue_.empty()
-                                 ? " [Empty]"
-                                 : (" [Next: #" + std::to_string(returnQueue_.front()) + "]");
+                                 ? " [空]"
+                                 : (" [下一只 #" + std::to_string(returnQueue_.front()) + "]");
             }
             else if (target.kind == nmk::StationKind::WashSink)
             {
                 targetStr += (sinkId != nmk::kInvalidPlateId)
-                                 ? (" [#" + std::to_string(sinkId) + " - Hold F]")
-                                 : " [Empty]";
+                                 ? (" [#" + std::to_string(sinkId) + " 按住 F]")
+                                 : " [空]";
             }
             else if (target.kind == nmk::StationKind::PlateRack)
             {
-                targetStr += " [" + std::to_string(rack) + " clean]";
+                targetStr += " [" + std::to_string(rack) + " 只净盘]";
             }
         }
-        bottomStatusLabel_->setString(handStr + "   |   " + targetStr);
+        bottomStatusLabel_->setString(handStr + "     /     " + targetStr);
+        // 两组多料组合同时出现时也要让文字留在状态栏内。
+        const float width = bottomStatusLabel_->getContentSize().width;
+        bottomStatusLabel_->setScale(width > 680 ? 680.0f / width : 1.0f);
     }
 
     if (feedbackLabel_ != nullptr)
     {
         feedbackLabel_->setString(feedbackText_);
-    }
-}
-
-void GameScene::refreshProgressBars()
-{
-    if (progressDraw_ == nullptr)
-    {
-        return;
-    }
-    progressDraw_->clear();
-
-    const auto visibleSize = cocos2d::Director::getInstance()->getVisibleSize();
-    const float barRight = visibleSize.width - 16.0f;
-    const float barWidth = 170.0f;
-    const float barHeight = 10.0f;
-    const float barLeft = barRight - barWidth;
-    const nmk::IngredientRule eggRule = nmk::RuleOf(nmk::IngredientId::Egg);
-
-    auto drawBar = [this, barLeft, barWidth, barHeight](
-                       float bottomY, float ratio, const cocos2d::Color4F& fillColor)
-    {
-        const float clamped = std::max(0.0f, std::min(1.0f, ratio));
-        progressDraw_->drawSolidRect(
-            {barLeft, bottomY}, {barLeft + barWidth, bottomY + barHeight},
-            cocos2d::Color4F(0.14f, 0.16f, 0.20f, 0.90f));
-        if (clamped > 0.0f)
-        {
-            progressDraw_->drawSolidRect(
-                {barLeft, bottomY}, {barLeft + barWidth * clamped, bottomY + barHeight},
-                fillColor);
-        }
-        progressDraw_->drawRect(
-            {barLeft, bottomY}, {barLeft + barWidth, bottomY + barHeight},
-            cocos2d::Color4F(0.70f, 0.72f, 0.76f, 0.90f));
-    };
-
-    // 2 口炒锅进度条
-    for (int i = 0; i < 2; ++i)
-    {
-        const float topY = visibleSize.height - 34.0f - i * 42.0f;
-        const float barBottom = topY - 28.0f;
-        const nmk::Item* item = woks_[i].Peek();
-        float ratio = 0.0f;
-        cocos2d::Color4F color(0.45f, 0.45f, 0.48f, 1.0f);
-        std::string label = "Wok " + std::to_string(i + 1) + ": Empty";
-
-        if (item != nullptr && item->count >= 1)
-        {
-            const nmk::FoodPiece& p = item->parts[0];
-            if (p.cook == nmk::CookState::Raw)
-            {
-                ratio = woks_[i].CookProgress();
-                color = cocos2d::Color4F(0.95f, 0.78f, 0.22f, 1.0f);
-                label = "Wok " + std::to_string(i + 1) + ": Cooking " +
-                        std::to_string(static_cast<int>(ratio * 100.0f)) + "%";
-            }
-            else if (p.cook == nmk::CookState::Cooked)
-            {
-                const float burnSpan = std::max(0.1f, eggRule.burnSeconds - eggRule.cookSeconds);
-                const float burnRemain = std::max(0.0f, eggRule.burnSeconds - p.heatSeconds);
-                ratio = std::max(0.0f, std::min(1.0f, burnRemain / burnSpan));
-                color = cocos2d::Color4F(0.24f, 0.84f, 0.36f, 1.0f);
-                label = "Wok " + std::to_string(i + 1) + ": COOKED! (burn " +
-                        FormatTenths(burnRemain) + "s)";
-            }
-            else
-            {
-                ratio = 1.0f;
-                color = cocos2d::Color4F(0.86f, 0.20f, 0.18f, 1.0f);
-                label = "Wok " + std::to_string(i + 1) + ": BURNT! Discard";
-            }
-        }
-        if (wokBarLabels_[i] != nullptr)
-        {
-            wokBarLabels_[i]->setString(label);
-        }
-        drawBar(barBottom, ratio, color);
-    }
-
-    // 洗盘水槽进度条
-    {
-        const float topY = visibleSize.height - 118.0f;
-        const float barBottom = topY - 28.0f;
-        const nmk::PlateId sinkId = plateSystem_.sinkPlate();
-        float ratio = 0.0f;
-        cocos2d::Color4F color(0.45f, 0.45f, 0.48f, 1.0f);
-        std::string label = "Sink: Empty";
-
-        if (sinkId != nmk::kInvalidPlateId)
-        {
-            const float washed = plateSystem_.washProgress(sinkId);
-            const float duration = plateSystem_.washDuration();
-            ratio = (duration > 0.0f) ? (washed / duration) : 1.0f;
-            const bool done = washed >= duration;
-            color = done ? cocos2d::Color4F(0.24f, 0.84f, 0.36f, 1.0f)
-                         : cocos2d::Color4F(0.26f, 0.72f, 0.94f, 1.0f);
-            label = done ? ("Sink #" + std::to_string(sinkId) + ": CLEAN! Press E")
-                         : ("Sink #" + std::to_string(sinkId) + ": " +
-                            FormatTenths(washed) + "/" + FormatTenths(duration) + "s (Hold F)");
-        }
-        if (sinkBarLabel_ != nullptr)
-        {
-            sinkBarLabel_->setString(label);
-        }
-        drawBar(barBottom, ratio, color);
+        const float width = feedbackLabel_->getContentSize().width;
+        feedbackLabel_->setScale(width > 665 ? 665.0f / width : 1.0f);
     }
 }

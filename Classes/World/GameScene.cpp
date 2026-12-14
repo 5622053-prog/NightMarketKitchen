@@ -1,14 +1,18 @@
 #include "World/GameScene.h"
 
+// === [本步新增：阶段4模块自检] begin ===
+#include "Gameplay/Stage4SelfCheck.h"
+#include "Plates/RecipeSelfCheck.h"
+#include "Plates/RecipeBook.h"
+#include "Plates/ScoreRules.h"
+// === [本步新增：阶段4模块自检] end ===
 #include "Gameplay/FoodRules.h"
 #include "Gameplay/FoodSelfCheck.h"
 #include "Gameplay/FoodTypes.h"
 #include "Gameplay/FriedEggSelfCheck.h"
 #include "Gameplay/PickupSelfCheck.h"
 #include "Plates/PlateSelfCheck.h"
-// === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
 #include "Plates/OrderSelfCheck.h" // 引入 C 的订单自检，开局一并验证订单与洗盘规则
-// === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
 
 #include <algorithm>
 #include <cmath>
@@ -171,23 +175,17 @@ bool GameScene::init()
     const bool platesOk = nmk::RunPlateSelfCheck();
     const bool pickupOk = nmk::RunPickupSelfCheck();
     const bool cookingOk = nmk::RunFriedEggSelfCheck();
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
     const bool ordersOk = nmk::RunOrderSelfCheck(); // 调用 C 的订单模块自检；返回 true 表示全部检查通过
-    CCLOG("Stage 3 - orders: %s", ordersOk ? "PASS" : "FAIL"); // 把 bool 转成 PASS/FAIL 写入日志
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
-    CCLOG("Stage 3 - food: %s, plates: %s, pickup: %s, cooking: %s",
-          foodOk ? "PASS" : "FAIL",
-          platesOk ? "PASS" : "FAIL",
-          pickupOk ? "PASS" : "FAIL",
-          cookingOk ? "PASS" : "FAIL");
-
-    selfCheckSummary_ = "Checks | Food:" + std::string(foodOk ? "PASS" : "FAIL") +
-                        " Plate:" + std::string(platesOk ? "PASS" : "FAIL") +
-                        " Pickup:" + std::string(pickupOk ? "PASS" : "FAIL") +
-                        " Cook:" + std::string(cookingOk ? "PASS" : "FAIL");
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
-    selfCheckSummary_ += " Order:" + std::string(ordersOk ? "PASS" : "FAIL"); // += 在已有自检文字末尾接上订单结果
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
+// === [本步新增：阶段4模块自检] begin ===
+    // 在临时对象上验证五菜、配方与订单，避免自检改变真实游戏。
+    const bool stoveOk = nmk::RunStage4SelfCheck();
+    const bool recipeOk = nmk::RunRecipeSelfCheck();
+    const bool timedOk = nmk::RunStage4OrderSelfCheck();
+    const bool ok = foodOk && platesOk && pickupOk && cookingOk && ordersOk &&
+                    stoveOk && recipeOk && timedOk;
+    selfCheckSummary_ = ok ? "" : "Self-check failed";
+    CCLOG("Stage 4 checks: %s", ok ? "PASS" : "FAIL");
+// === [本步新增：阶段4模块自检] end ===
 
     // 2. 初始化地图数据与 3D / 2D 视图层
     stations_ = nmk::BuildLevel1Stations();
@@ -590,12 +588,10 @@ void GameScene::resetScene()
     plateLocations_.assign(plateSystem_.plateCount(), PlateLocation::OnRack);
     returnQueue_.clear();
 
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
     orderBook_.reset(); // C 清空旧订单和旧分数；重开时不沿用上一局结果
     orderBook_.addFriedEggOrder(); // 添加第 1 张煎蛋订单，分值由 C 的 ScoreRules 提供
     orderBook_.addFriedEggOrder(); // 再加第 2 张同菜订单，用来演示一次交单只消除一张
     servedCount_ = 0; // A 的交付次数也回到 0；锅、盘、手持数据沿用本函数原来的重置
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
     feedbackText_ = "Stage 3: Take Egg -> Wok -> Plate -> Serve -> Wash (hold F). Press R to reset.";
 
     if (chef_ != nullptr)
@@ -982,7 +978,6 @@ void GameScene::interactWithPlatingStation()
 
 void GameScene::interactWithServingCounter()
 {
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
     // 运行顺序：按 E → handleInteract 确认是出餐口 → 本函数 → C 核对并消单 → A 更新盘位置 → 入口刷新画面。
     if (handKind_ != HandKind::Plate || heldPlateId_ == nmk::kInvalidPlateId) // A 先保证传给 C 的是玩家手持的盘号
     {
@@ -1010,7 +1005,6 @@ void GameScene::interactWithServingCounter()
         feedbackText_ = "Refused serve: " + std::string(nmk::ToString(result)) + // 团队 ToString 将结果枚举转成提示文字
                         " (plate, orders and score kept)."; // 失败时不清手、不移盘、不增加交付数；C 保证订单/盘/分不变
     }
-    // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
 }
 
 void GameScene::interactWithDirtyReturn()
@@ -1419,12 +1413,10 @@ void GameScene::refreshVisuals()
     {
         std::string topText = "NIGHT MARKET KITCHEN - Stage 3 (Level 1: Fried Egg)\n";
         topText += selfCheckSummary_ + "\n";
-        // === [本步新增：阶段3收尾：接入C订单与统一计分] begin ===
         topText += "Orders: " + std::to_string(orderBook_.orderCount()) + // HUD 直接查询 C，交一份后应显示 2→1→0
                    " Fried Egg | Served: " + std::to_string(servedCount_) + // A 只提供已经成功交付的次数
                    " | Score: " + std::to_string(orderBook_.score()) + "\n"; // 分数同样从 C 读取，避免界面与订单各算各的
 
-        // === [本步新增：阶段3收尾：接入C订单与统一计分] end ===
         topText += "Plates (" + std::string(conserved ? "4/4 OK" : "ERR") + "): Rack=" +
                    std::to_string(rack) + " Hand=" + std::to_string(hand) +
                    " Table=" + std::to_string(table) + " Plat=" + std::to_string(plating) +

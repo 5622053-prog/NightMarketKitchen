@@ -166,6 +166,21 @@ PlateResult PlateSystem::tryServe(PlateId id, FoodTag* outFoodTag) {
     return PlateResult::Ok;
 }
 
+PlateResult PlateSystem::tryDiscardDish(PlateId id) {
+    Plate* plate = find(id);
+    if (plate == nullptr) {
+        return PlateResult::InvalidPlateId;
+    }
+    if (plate->state != PlateState::Loaded) {
+        return PlateResult::PlateNotLoaded;
+    }
+    plate->items.clear();
+    plate->state = PlateState::Dirty;
+    plate->returnTimer = 0.0f;
+    plate->washProgress = 0.0f;
+    return PlateResult::Ok;
+}
+
 PlateResult PlateSystem::tryBeginWash(PlateId id) {
     Plate* plate = find(id);
     if (plate == nullptr) {

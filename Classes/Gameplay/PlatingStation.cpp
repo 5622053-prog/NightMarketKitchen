@@ -1,4 +1,5 @@
 #include "Gameplay/PlatingStation.h"
+#include "Gameplay/DishRules.h"
 #include "Gameplay/FriedEggDish.h"
 
 namespace nmk
@@ -100,10 +101,66 @@ PlatingResult PlatingStation::PlateFood(Item& hand, PlateSystem& plates)
     case FoodResult::SlotEmpty:
     case FoodResult::ReceiverOccupied:
     case FoodResult::InvalidFood:
+    case FoodResult::WokFull:
+    case FoodResult::DuplicateIngredient:
         return PlatingResult::NotReady;
     }
 
     const PlateResult result = plates.tryPlate(_plateId, FriedEggTag(dish));
+    switch (result)
+    {
+    case PlateResult::Ok:
+        hand = Item{};
+        return PlatingResult::Ok;
+    case PlateResult::InvalidPlateId:
+        return PlatingResult::PlateInvalid;
+    case PlateResult::PlateNotFree:
+        return PlatingResult::PlateNotFree;
+    case PlateResult::NoFoodToPlate:
+    case PlateResult::PlateNotLoaded:
+    case PlateResult::PlateNotDirty:
+    case PlateResult::PlateNotWashing:
+    case PlateResult::SinkOccupied:
+    case PlateResult::WashNotFinished:
+    case PlateResult::PlateFull:
+    case PlateResult::NoFreePlate:
+        return PlatingResult::PlateRejected;
+    }
+    return PlatingResult::PlateRejected;
+}
+
+// 把手中全部成熟的锅中食材按指定菜品装盘 成功才清空手中物品
+PlatingResult PlatingStation::PlateDish(Item& hand, DishId dish, PlateSystem& plates)
+{
+    if (!HasPlate())
+    {
+        return PlatingResult::NoPlate;
+    }
+    if (hand.IsEmpty())
+    {
+        return PlatingResult::EmptyHand;
+    }
+
+    Item serving;
+    switch (MakeCookedDish(hand, dish, serving))
+    {
+    case FoodResult::Ok:
+        break;
+    case FoodResult::NoItemToPut:
+        return PlatingResult::EmptyHand;
+    case FoodResult::BurntFood:
+        return PlatingResult::Burnt;
+    case FoodResult::NotReadyToPlate:
+    case FoodResult::InvalidFood:
+    case FoodResult::SlotOccupied:
+    case FoodResult::SlotEmpty:
+    case FoodResult::ReceiverOccupied:
+    case FoodResult::WokFull:
+    case FoodResult::DuplicateIngredient:
+        return PlatingResult::NotReady;
+    }
+
+    const PlateResult result = plates.tryPlate(_plateId, DishTag(serving));
     switch (result)
     {
     case PlateResult::Ok:

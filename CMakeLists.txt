@@ -73,6 +73,11 @@ list(APPEND GAME_SOURCE
      Classes/Gameplay/FriedEggDish.cpp
      Classes/Gameplay/PlatingStation.cpp
      Classes/Gameplay/FriedEggSelfCheck.cpp
+     Classes/Gameplay/RiceBin.cpp
+     Classes/Gameplay/BeefBox.cpp
+     Classes/Gameplay/CuttingBoard.cpp
+     Classes/Gameplay/DishRules.cpp
+     Classes/Gameplay/Stage4SelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
      Classes/Plates/OrderBook.cpp
@@ -97,6 +102,11 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/FriedEggDish.h
      Classes/Gameplay/PlatingStation.h
      Classes/Gameplay/FriedEggSelfCheck.h
+     Classes/Gameplay/RiceBin.h
+     Classes/Gameplay/BeefBox.h
+     Classes/Gameplay/CuttingBoard.h
+     Classes/Gameplay/DishRules.h
+     Classes/Gameplay/Stage4SelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
      Classes/Plates/OrderBook.h

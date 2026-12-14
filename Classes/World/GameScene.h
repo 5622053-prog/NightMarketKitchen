@@ -1,6 +1,11 @@
 #pragma once
 
 #include "cocos2d.h"
+// === [本步新增：阶段4场景交互] begin ===
+#include "Gameplay/RiceBin.h"
+#include "Gameplay/BeefBox.h"
+#include "Gameplay/CuttingBoard.h"
+// === [本步新增：阶段4场景交互] end ===
 #include "Gameplay/EggCrate.h"
 #include "Gameplay/EmptyTable.h"
 #include "Gameplay/FryingPan.h"
@@ -63,7 +68,10 @@ private:
     // 按键、交互分派与状态同步
     void setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed);
     void handleInteract();
-    void interactWithEggCrate();
+// === [本步新增：阶段4场景交互] begin ===
+    void takeIngredient(nmk::StationKind kind);
+    void interactWithBoard();
+// === [本步新增：阶段4场景交互] end ===
     void interactWithWok(int wokIndex);
     void interactWithPlateRack();
     void interactWithPlatingStation();
@@ -139,6 +147,12 @@ private:
     nmk::PlateId heldPlateId_ = nmk::kInvalidPlateId;
 
     // B 的规则模块对象
+// === [本步新增：阶段4场景交互] begin ===
+    nmk::RiceBin riceBin_;
+    nmk::BeefBox beefBox_;
+    nmk::CuttingBoard board_;
+    cocos2d::Sprite3D* boardFood_ = nullptr;
+// === [本步新增：阶段4场景交互] end ===
     nmk::EggCrate eggCrate_;
     std::vector<nmk::EmptyTable> emptyTables_;
     std::array<nmk::WokStation, 2> woks_{};

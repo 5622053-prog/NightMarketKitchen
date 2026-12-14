@@ -1,5 +1,5 @@
 ﻿// Classes/Plates/ScoreRules.cpp
-// 阶段 3：订单分值规则实现。
+// 阶段 4：五道菜分值实现。
 
 #include "ScoreRules.h"
 
@@ -9,8 +9,16 @@ int ScoreForDish(DishId dish) {
     switch (dish) {
         case DishId::FriedEgg:
             return kFriedEggScore;
+        case DishId::FriedRice:
+            return kFriedRiceScore;
+        case DishId::EggFriedRice:
+            return kEggFriedRiceScore;
+        case DishId::BeefFriedRice:
+            return kBeefFriedRiceScore;
+        case DishId::BeefEggFriedRice:
+            return kBeefEggFriedRiceScore;
         default:
-            return 0;  // 阶段 3 只结算煎蛋；其它菜阶段 4 再加
+            return 0;  // 串串等阶段 5 菜品暂不结算
     }
 }
 

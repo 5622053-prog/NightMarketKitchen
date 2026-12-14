@@ -7,9 +7,11 @@
 #include "OrderSelfCheck.h"
 
 #include <cstdio>
+#include <limits>
 
 #include "OrderBook.h"
 #include "PlateSystem.h"
+#include "ScoreRules.h"
 
 namespace nmk {
 namespace {
@@ -109,7 +111,7 @@ bool RunOrderSelfCheck() {
     plates.reset();
     check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok, "case8 cooked egg put on plate 0");
     check(book.tryServe(0, plates) == OrderResult::Ok, "case8 cooked fried egg served");
-    check(book.score() == 1, "case8 score becomes 1");
+    check(book.score() == kFriedEggScore, "case8 score becomes 1");
     check(book.orderCount() == 1u, "case8 one order left");
     check(plates.state(0) == PlateState::AwaitingReturn && plates.itemCount(0) == 0u,
           "case8 plate awaits return and holds nothing");
@@ -119,13 +121,13 @@ bool RunOrderSelfCheck() {
     // ---- 9. 同一只盘再交：拒绝，分数不重复 ----
     check(book.tryServe(0, plates) == OrderResult::PlateNotLoaded,
           "case9 the same plate cannot be served twice");
-    check(book.score() == 1 && book.orderCount() == 1u,
+    check(book.score() == kFriedEggScore && book.orderCount() == 1u,
           "case9 failed second serve keeps score and order");
 
     // ---- 10. 第二只盘交第二张订单，分数变 2 ----
     check(plates.tryPlate(1, kCookedEggTag) == PlateResult::Ok, "case10 cooked egg put on plate 1");
     check(book.tryServe(1, plates) == OrderResult::Ok, "case10 second order served");
-    check(book.score() == 2 && book.orderCount() == 0u, "case10 score is 2 and no order left");
+    check(book.score() == (2 * kFriedEggScore) && book.orderCount() == 0u, "case10 score is 2 and no order left");
     check(book.targetTag() == kEmptyFoodTag, "case10 no order means no target tag");
     check(book.tryServe(1, plates) == OrderResult::NoOrder,
           "case10 serving again after all orders is refused");
@@ -141,10 +143,10 @@ bool RunOrderSelfCheck() {
           "case11 plate 0 is free and empty again");
 
     book.addFriedEggOrder();
-    check(book.orderCount() == 1u && book.score() == 2, "case11 a new order is queued");
+    check(book.orderCount() == 1u && book.score() == (2 * kFriedEggScore), "case11 a new order is queued");
     check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
           "case11 the same plate takes a new fried egg");
-    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == 3,
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == (3 * kFriedEggScore),
           "case11 the same plate serves again and scores 3");
 
     // ---- 12. 重开：订单与分数清空，盘子也能重置 ----
@@ -156,6 +158,202 @@ bool RunOrderSelfCheck() {
     check(plates.countInState(PlateState::Free) == plates.plateCount() &&
               plates.checkInvariants(),
           "case12 plates reset and invariants hold");
+
+    std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
+    if (g_failures == 0) {
+        std::printf("SELFCHECK PASS\n");
+        return true;
+    }
+    std::printf("SELFCHECK FAIL: %d case(s) failed\n", g_failures);
+    return false;
+}
+
+bool RunStage4OrderSelfCheck() {
+    g_checks = 0;
+    g_failures = 0;
+
+    OrderBook book;
+    PlateSystem plates(4);
+
+    // ---- 13. 多菜订单、上限 3、只读查询 ----
+    book.reset();
+    check(book.addOrder(DishId::FriedEgg, 10.0f), "case13 egg order added with 10s");
+    check(book.addOrder(DishId::FriedRice, 20.0f), "case13 rice order added with 20s");
+    check(book.addOrder(DishId::EggFriedRice, 30.0f), "case13 egg rice order added with 30s");
+    check(!book.addOrder(DishId::BeefFriedRice, 40.0f),
+          "case13 the fourth order is refused by the cap");
+    check(book.orderCount() == 3u, "case13 three orders are queued");
+    check(book.orderIdAt(0) == 1u && book.orderIdAt(1) == 2u && book.orderIdAt(2) == 3u,
+          "case13 order ids follow creation order");
+    check(book.orderDishAt(0) == DishId::FriedEgg &&
+              book.orderDishAt(1) == DishId::FriedRice &&
+              book.orderDishAt(2) == DishId::EggFriedRice,
+          "case13 dishes are readable by index");
+    check(book.orderRemainingAt(0) == 10.0f && book.orderRemainingAt(1) == 20.0f &&
+              book.orderRemainingAt(2) == 30.0f,
+          "case13 remaining times are independent");
+    check(book.orderTimeLimitAt(0) == 10.0f && book.orderTimeLimitAt(2) == 30.0f,
+          "case13 time limits are kept for HUD");
+    check(book.orderValidAt(0) && book.orderValidAt(1) && book.orderValidAt(2),
+          "case13 all three orders start valid");
+    check(book.targetTag() == MakeTag(DishId::FriedEgg, CookState::Cooked),
+          "case13 target tag is the oldest valid order");
+    check(book.orderIdAt(99) == 0u && book.orderDishAt(99) == DishId::None &&
+              book.orderTagAt(99) == kEmptyFoodTag && book.orderRemainingAt(99) == 0.0f &&
+              book.orderTimeLimitAt(99) == 0.0f && !book.orderValidAt(99),
+          "case13 out-of-range queries return safe defaults");
+
+    // ---- 14. 时间推进、暂停、移除 ----
+    book.update(0.0f);
+    check(book.orderRemainingAt(0) == 10.0f, "case14 dt 0 does not advance orders");
+    book.update(-1.0f);
+    check(book.orderRemainingAt(0) == 10.0f, "case14 negative dt does not advance orders");
+    book.update(std::numeric_limits<float>::quiet_NaN());
+    check(book.orderRemainingAt(0) == 10.0f, "case14 NaN dt does not advance orders");
+
+    book.update(5.0f);
+    check(book.orderCount() == 3u && book.orderRemainingAt(0) == 5.0f &&
+              book.orderRemainingAt(1) == 15.0f && book.orderRemainingAt(2) == 25.0f,
+          "case14 five seconds are subtracted from every order");
+    book.update(5.0f);
+    check(book.orderCount() == 2u && book.orderDishAt(0) == DishId::FriedRice,
+          "case14 the expired egg order is removed first");
+    check(book.orderRemainingAt(0) == 10.0f && book.orderRemainingAt(1) == 20.0f,
+          "case14 the remaining orders keep their own times");
+    book.update(10.0f);
+    check(book.orderCount() == 1u && book.orderDishAt(0) == DishId::EggFriedRice,
+          "case14 the expired rice order is removed");
+    book.update(10.0f);
+    check(!book.hasOrder() && !book.hasValidOrder() && book.orderCount() == 0u &&
+              book.targetTag() == kEmptyFoodTag,
+          "case14 all expired orders are removed");
+    check(book.score() == 0, "case14 expiring orders does not change score");
+
+    // ---- 15. 同菜多单只消最早一张 ----
+    book.reset();
+    plates.reset();
+    book.addOrder(DishId::FriedEgg, 10.0f);
+    book.addOrder(DishId::FriedEgg, 20.0f);
+    check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
+          "case15 cooked egg placed for the first of two orders");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
+          "case15 one fried egg order is served");
+    check(book.orderCount() == 1u && book.orderIdAt(0) == 2u,
+          "case15 the earliest order is consumed, the later one remains");
+
+    // ---- 16. 最后一帧交单 / 到点不得分 ----
+    book.reset();
+    plates.reset();
+    book.addOrder(DishId::FriedEgg, 1.0f);
+    book.update(0.5f);
+    check(book.orderRemainingAt(0) == 0.5f && book.orderValidAt(0),
+          "case16 half a second remains and the order is still valid");
+    check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
+          "case16 cooked egg placed before the last-frame serve");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
+          "case16 serving on the last valid frame scores");
+
+    book.reset();
+    plates.reset();
+    book.addOrder(DishId::FriedEgg, 1.0f);
+    book.update(1.0f);
+    check(book.orderCount() == 0u && book.score() == 0,
+          "case16 an order reaching zero is removed");
+    check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
+          "case16 cooked egg placed after expiry");
+    check(book.tryServe(0, plates) == OrderResult::NoOrder && book.score() == 0,
+          "case16 serving after expiry scores nothing");
+    check(plates.state(0) == PlateState::Loaded && plates.itemCount(0) == 1u,
+          "case16 expired serve keeps the plate and its dish");
+
+    // ---- 17. 多菜订单按各自分值结算 ----
+    book.reset();
+    plates.reset();
+    book.addOrder(DishId::FriedRice, 10.0f);
+    book.addOrder(DishId::BeefEggFriedRice, 20.0f);
+    book.addOrder(DishId::EggFriedRice, 30.0f);
+    check(plates.tryPlate(0, kFriedRiceTag) == PlateResult::Ok,
+          "case17 fried rice placed");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
+          "case17 fried rice is worth 1");
+    check(book.targetTag() == MakeTag(DishId::BeefEggFriedRice, CookState::Cooked),
+          "case17 next target is the beef egg fried rice");
+    check(plates.tryPlate(1, MakeTag(DishId::BeefEggFriedRice, CookState::Cooked)) ==
+              PlateResult::Ok,
+          "case17 beef egg fried rice placed");
+    check(book.tryServe(1, plates) == OrderResult::Ok &&
+              book.score() == kFriedRiceScore + kBeefEggFriedRiceScore,
+          "case17 beef egg fried rice adds its own score");
+    check(plates.tryPlate(2, MakeTag(DishId::EggFriedRice, CookState::Cooked)) ==
+              PlateResult::Ok,
+          "case17 egg fried rice placed");
+    check(book.tryServe(2, plates) == OrderResult::Ok &&
+              book.score() == kFriedRiceScore + kBeefEggFriedRiceScore + kEggFriedRiceScore,
+          "case17 egg fried rice adds its own score");
+
+    book.reset();
+    plates.reset();
+    book.addOrder(DishId::BeefFriedRice, 10.0f);
+    check(plates.tryPlate(0, MakeTag(DishId::BeefFriedRice, CookState::Cooked)) ==
+              PlateResult::Ok,
+          "case17 beef fried rice placed");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kBeefFriedRiceScore,
+          "case17 beef fried rice is worth kBeefFriedRiceScore");
+
+    // ---- 18. 错菜不消单、不扣盘 ----
+    book.reset();
+    plates.reset();
+    book.addOrder(DishId::FriedRice, 10.0f);
+    check(plates.tryPlate(0, MakeTag(DishId::EggFriedRice, CookState::Cooked)) ==
+              PlateResult::Ok,
+          "case18 wrong dish placed");
+    check(book.tryServe(0, plates) == OrderResult::WrongDish && book.score() == 0,
+          "case18 wrong dish is refused without scoring");
+    check(book.orderCount() == 1u && book.orderIdAt(0) == 1u,
+          "case18 wrong dish keeps the order");
+    check(plates.state(0) == PlateState::Loaded && plates.itemCount(0) == 1u,
+          "case18 wrong dish keeps the plate content");
+
+    // ---- 19. 超时后可以补新单；reset 清空并重置 id ----
+    book.reset();
+    book.addOrder(DishId::FriedEgg, 5.0f);
+    book.addOrder(DishId::FriedRice, 5.0f);
+    book.addOrder(DishId::EggFriedRice, 5.0f);
+    check(!book.addOrder(DishId::BeefFriedRice, 5.0f),
+          "case19 the fourth order is still refused at the cap");
+    book.update(5.0f);
+    check(book.orderCount() == 0u, "case19 all expired orders are removed");
+    check(book.addOrder(DishId::BeefEggFriedRice, 45.0f),
+          "case19 a new order can be added after expiry");
+    check(book.orderIdAt(0) == 4u, "case19 order id continues after removal");
+
+    book.reset();
+    check(book.score() == 0 && book.orderCount() == 0u &&
+              book.targetTag() == kEmptyFoodTag,
+          "case19 reset clears orders and score");
+    book.addOrder(DishId::FriedEgg, 10.0f);
+    check(book.orderIdAt(0) == 1u, "case19 reset restarts order ids");
+
+    // ---- 20. 默认时长、无效菜、非法时长 ----
+    book.reset();
+    check(!book.addOrder(DishId::None, 10.0f), "case20 None dish is refused");
+    check(!book.addOrder(DishId::PepperBeefSkewer, 10.0f),
+          "case20 stage-5 skewer without score is refused");
+    check(book.orderCount() == 0u, "case20 invalid orders do not change the book");
+    check(book.addOrder(DishId::FriedRice), "case20 default order time is accepted");
+    check(book.orderTimeLimitAt(0) == kDefaultOrderSeconds &&
+              book.orderRemainingAt(0) == kDefaultOrderSeconds,
+          "case20 default time is used when no limit is given");
+    book.reset();
+    check(book.addOrder(DishId::FriedEgg, -3.0f), "case20 negative limit falls back");
+    check(book.orderTimeLimitAt(0) == kDefaultOrderSeconds,
+          "case20 negative limit uses the default");
+    book.reset();
+    check(book.addOrder(DishId::FriedEgg,
+                        std::numeric_limits<float>::infinity()),
+          "case20 infinite limit falls back");
+    check(book.orderTimeLimitAt(0) == kDefaultOrderSeconds,
+          "case20 infinite limit uses the default");
 
     std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
     if (g_failures == 0) {

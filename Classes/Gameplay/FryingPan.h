@@ -3,7 +3,7 @@
 
 namespace nmk
 {
-// 一次只加工一份整块鸡蛋的锅
+// 最多同时加工三份食材的锅 锅内内容统一用 Piece 的 1 到 3 件表示
 class FryingPan
 {
 public:
@@ -13,22 +13,34 @@ public:
     // 返回锅内食材 空锅返回 nullptr 只读
     const Item* Peek() const;
 
-    // 返回从生到熟的进度 空锅返回 0 成熟或烧焦返回 1
+    // 返回锅内食材件数 空锅返回 0
+    int Count() const;
+
+    // 返回整锅最慢一份食材的生到熟进度 空锅返回 0
     float CookProgress() const;
 
-    // 复制一份整块生鸡蛋入锅 失败时不改变锅内和调用方物品
+    // 返回第 index 份食材的生到熟进度 越界返回 0
+    float CookProgress(int index) const;
+
+    // 判断锅内每一份食材是否都已熟且未焦
+    bool AllCooked() const;
+
+    // 判断锅内是否有烧焦食材
+    bool HasBurnt() const;
+
+    // 追加一件或一组食材 未完成组合可带熟料回锅 失败时不改变双方物品
     FoodResult Put(const Item& item);
 
-    // 按 dt 秒推进锅内食材的受热状态
+    // 按 dt 秒推进锅内每一份食材的受热状态
     void Update(float dt);
 
-    // 取出锅内食材到空手接收方 失败时不改变双方物品
+    // 取出锅内全部食材到空手接收方 失败时不改变双方物品
     FoodResult Take(Item& receiver);
 
     // 清空锅内食材
     void Clear();
 
 private:
-    FoodSlot _slot; // 锅内食材槽位
+    FoodSlot _slot; // 锅内食材槽位 Piece 的 1 到 3 件
 };
 }

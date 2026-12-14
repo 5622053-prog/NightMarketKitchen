@@ -1,13 +1,22 @@
 ﻿// Classes/Plates/OrderBook.cpp
-// 阶段 3：煎蛋订单与交单核对实现。
+// 阶段 4：多菜订单、每单独立倒计时、超时移除实现。
 
 #include "OrderBook.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "ScoreRules.h"
 
 namespace nmk {
+namespace {
+
+// 判断时间值是否是可用于倒计时的有限正数
+bool IsPositiveFinite(float value) {
+    return value > 0.0f && std::isfinite(value);
+}
+
+}  // namespace
 
 const char* ToString(OrderResult result) {
     switch (result) {
@@ -20,6 +29,7 @@ const char* ToString(OrderResult result) {
         case OrderResult::Undercooked:     return "Undercooked";
         case OrderResult::Burnt:           return "Burnt";
         case OrderResult::PlateRejected:   return "PlateRejected";
+        case OrderResult::OrderExpired:    return "OrderExpired";
     }
     return "Unknown";
 }
@@ -27,17 +37,70 @@ const char* ToString(OrderResult result) {
 void OrderBook::reset() {
     orders_.clear();
     score_ = 0;
+    nextOrderId_ = 1;
+}
+
+bool OrderBook::addOrder(DishId dish, float timeLimitSeconds) {
+    if (orders_.size() >= kMaxOrders) {
+        return false;
+    }
+    if (dish == DishId::None) {
+        return false;
+    }
+
+    const int points = ScoreForDish(dish);
+    if (points <= 0) {
+        return false;  // 阶段 5 串串等暂未定价的菜不接单
+    }
+
+    const float timeLimit = IsPositiveFinite(timeLimitSeconds)
+                                ? timeLimitSeconds
+                                : kDefaultOrderSeconds;
+
+    Order order;
+    order.id = nextOrderId_++;
+    order.dish = dish;
+    order.targetTag = MakeTag(dish, CookState::Cooked);
+    order.points = points;
+    order.remaining = timeLimit;
+    order.timeLimit = timeLimit;
+    orders_.push_back(order);
+    return true;
 }
 
 void OrderBook::addFriedEggOrder() {
-    Order order;
-    order.targetTag = MakeTag(DishId::FriedEgg, CookState::Cooked);
-    order.points = ScoreForDish(DishId::FriedEgg);
-    orders_.push_back(order);
+    addOrder(DishId::FriedEgg);
+}
+
+void OrderBook::update(float dt) {
+    if (!IsPositiveFinite(dt)) {
+        return;  // 暂停/结束：不推进，也不移除已到期订单
+    }
+
+    for (Order& order : orders_) {
+        order.remaining -= dt;
+        if (order.remaining < 0.0f) {
+            order.remaining = 0.0f;
+        }
+    }
+
+    orders_.erase(
+        std::remove_if(orders_.begin(), orders_.end(),
+                       [](const Order& order) { return order.remaining <= 0.0f; }),
+        orders_.end());
 }
 
 bool OrderBook::hasOrder() const {
     return !orders_.empty();
+}
+
+bool OrderBook::hasValidOrder() const {
+    for (const Order& order : orders_) {
+        if (order.remaining > 0.0f) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::size_t OrderBook::orderCount() const {
@@ -45,37 +108,66 @@ std::size_t OrderBook::orderCount() const {
 }
 
 FoodTag OrderBook::targetTag() const {
-    return orders_.empty() ? kEmptyFoodTag : orders_.front().targetTag;
+    for (const Order& order : orders_) {
+        if (order.remaining > 0.0f) {
+            return order.targetTag;
+        }
+    }
+    return kEmptyFoodTag;
 }
 
 int OrderBook::score() const {
     return score_;
 }
 
+std::uint32_t OrderBook::orderIdAt(std::size_t index) const {
+    return index < orders_.size() ? orders_[index].id : 0u;
+}
+
+DishId OrderBook::orderDishAt(std::size_t index) const {
+    return index < orders_.size() ? orders_[index].dish : DishId::None;
+}
+
+FoodTag OrderBook::orderTagAt(std::size_t index) const {
+    return index < orders_.size() ? orders_[index].targetTag : kEmptyFoodTag;
+}
+
+float OrderBook::orderRemainingAt(std::size_t index) const {
+    return index < orders_.size() ? orders_[index].remaining : 0.0f;
+}
+
+float OrderBook::orderTimeLimitAt(std::size_t index) const {
+    return index < orders_.size() ? orders_[index].timeLimit : 0.0f;
+}
+
+bool OrderBook::orderValidAt(std::size_t index) const {
+    return index < orders_.size() && orders_[index].remaining > 0.0f;
+}
+
 OrderResult OrderBook::tryServe(PlateId id, PlateSystem& plates) {
-    // 1. 没有订单，什么都不用查
-    if (orders_.empty()) {
+    // 1. 没有任何有效订单（空，或全部已过期）时，先拒绝
+    if (!hasValidOrder()) {
         return OrderResult::NoOrder;
     }
 
-    // 2. 盘号必须有效；越界不能碰
+    // 2. 盘号必须有效
     if (!plates.isValidId(id)) {
         return OrderResult::InvalidPlate;
     }
 
-    // 3. 只有"装了菜"的盘能交：空盘、已交过、脏盘、洗盘中都在这里被拒
+    // 3. 只有"装了菜"的盘能交
     if (plates.state(id) != PlateState::Loaded) {
         return OrderResult::PlateNotLoaded;
     }
 
-    // 4. 阶段 3 的订单都是单件菜；双拼两件会被这里拦下
+    // 4. 阶段 4 仍按单件成品菜号匹配；双拼两件在这里拒绝
     if (plates.itemCount(id) != 1u) {
         return OrderResult::WrongItemCount;
     }
 
     const FoodTag tag = plates.item(id, 0);
 
-    // 5. 熟度先判：生的、焦的都要给出具体原因（不依赖是哪道菜）
+    // 5. 熟度先判，给出具体原因
     const CookState cook = TagCook(tag);
     if (cook == CookState::Raw) {
         return OrderResult::Undercooked;
@@ -84,24 +176,34 @@ OrderResult OrderBook::tryServe(PlateId id, PlateSystem& plates) {
         return OrderResult::Burnt;
     }
 
-    // 6. 找一张目标内容完全一致的订单（多张订单时取最早一张）。
-    // 这里不写死煎蛋：阶段 4 加炒饭、蛋炒饭时，只要订单的 targetTag 对得上就能交。
-    const auto it = std::find_if(
-        orders_.begin(), orders_.end(),
-        [tag](const Order& order) { return order.targetTag == tag; });
-    if (it == orders_.end()) {
-        return OrderResult::WrongDish;  // 盘里这份内容没有任何订单要
+    // 6. 找最早创建且未过期的同菜订单；同时记录是否存在"同菜但已过期"
+    std::size_t matchedIndex = orders_.size();
+    bool sawExpiredMatch = false;
+    for (std::size_t i = 0; i < orders_.size(); ++i) {
+        const Order& order = orders_[i];
+        if (order.targetTag != tag) {
+            continue;
+        }
+        if (order.remaining <= 0.0f) {
+            sawExpiredMatch = true;
+            continue;
+        }
+        matchedIndex = i;
+        break;
+    }
+
+    if (matchedIndex == orders_.size()) {
+        return sawExpiredMatch ? OrderResult::OrderExpired : OrderResult::WrongDish;
     }
 
     // 7. 全部核对通过，才真正消耗盘子并结算
-    const std::size_t index = static_cast<std::size_t>(it - orders_.begin());
     FoodTag served = kEmptyFoodTag;
     if (plates.tryServe(id, &served) != PlateResult::Ok) {
-        return OrderResult::PlateRejected;  // 核对后状态被改属于异常，保持不加分
+        return OrderResult::PlateRejected;
     }
 
-    score_ += orders_[index].points;
-    orders_.erase(orders_.begin() + static_cast<std::ptrdiff_t>(index));
+    score_ += orders_[matchedIndex].points;
+    orders_.erase(orders_.begin() + static_cast<std::ptrdiff_t>(matchedIndex));
     return OrderResult::Ok;
 }
 

@@ -121,6 +121,17 @@ list(APPEND GAME_HEADER
      Classes/Plates/ScoreRules.h
      Classes/Plates/OrderSelfCheck.h
      )
+# === [本步新增：阶段4 Windows 增量构建] begin ===
+# 部分 MSVC / Ninja 缓存不能识别本机中文头文件提示。
+# 显式依赖本组头文件，防止模板入口用旧的 GameScene 大小创建新场景。
+# 只影响游戏源文件，不会触发引擎重编译。
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    foreach(header IN LISTS GAME_HEADER)
+        set_property(SOURCE ${GAME_SOURCE} APPEND PROPERTY OBJECT_DEPENDS
+                     "${CMAKE_CURRENT_SOURCE_DIR}/${header}")
+    endforeach()
+endif()
+# === [本步新增：阶段4 Windows 增量构建] end ===
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml
     set(APP_NAME MyGame)

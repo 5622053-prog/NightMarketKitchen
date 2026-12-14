@@ -62,6 +62,9 @@ list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
      Classes/World/GameScene.cpp
+     Classes/World/RoundState.cpp
+     Classes/Plates/RecipeBook.cpp
+     Classes/Plates/RecipeSelfCheck.cpp
      Classes/World/KitchenLayout.cpp
      Classes/Gameplay/FoodRules.cpp
      Classes/Gameplay/FoodSelfCheck.cpp
@@ -88,6 +91,9 @@ list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
      Classes/World/GameScene.h
+     Classes/World/RoundState.h
+     Classes/Plates/RecipeBook.h
+     Classes/Plates/RecipeSelfCheck.h
      Classes/World/KitchenLayout.h
      Classes/Gameplay/FoodTypes.h
      Classes/Gameplay/FoodRules.h

@@ -11,9 +11,7 @@ constexpr int kLevel1Rows = 6;
 constexpr float kLevel1SpawnX = 4.0f;
 constexpr float kLevel1SpawnZ = 2.0f;
 
-// === [本步新增：阶段3收尾：地图注释校正] begin ===
-// 工位类型枚举：第一关实际有 18 个工位（含 6 张空桌与阶段四占位工位），本轮只校正数量注释
-// === [本步新增：阶段3收尾：地图注释校正] end ===
+// 工位类型枚举：第一关实际有 18 个工位（含 6 张空桌）
 enum class StationKind
 {
     EmptyTable = 0, // 空桌（共 6 张）

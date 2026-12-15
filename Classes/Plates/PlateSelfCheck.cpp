@@ -420,6 +420,44 @@ bool RunPlateSelfCheck() {
           "case19 a held plate put back in the candidate list would be issued again");
     checkTotal(held, "case19 held plate");
 
+    // ---- 20. 阶段 4：倒掉盘中菜，Loaded 变 Dirty，清空后可洗回净盘 ----
+    PlateSystem discard(2);
+    check(discard.tryPlate(0, 901) == PlateResult::Ok,
+          "case20 a dish is placed before discarding");
+    check(discard.tryDiscardDish(0) == PlateResult::Ok,
+          "case20 a loaded plate can be discarded");
+    check(discard.state(0) == PlateState::Dirty && discard.itemCount(0) == 0u,
+          "case20 discarding clears the dish and makes the plate dirty");
+    checkTotal(discard, "case20 discarded plate");
+
+    check(discard.tryDiscardDish(0) == PlateResult::PlateNotLoaded,
+          "case20 a dirty plate cannot be discarded again");
+    check(discard.tryDiscardDish(1) == PlateResult::PlateNotLoaded,
+          "case20 a free plate cannot be discarded");
+    check(discard.tryDiscardDish(99) == PlateResult::InvalidPlateId,
+          "case20 an invalid plate id is rejected");
+    check(discard.tryBeginWash(0) == PlateResult::Ok,
+          "case20 a discarded plate can enter the sink");
+    discard.update(discard.washDuration() + 0.1f, true);
+    check(discard.tryFinishWash(0) == PlateResult::Ok,
+          "case20 a discarded plate can be washed and finish");
+    check(discard.state(0) == PlateState::Free && discard.itemCount(0) == 0u,
+          "case20 the washed plate is free and empty again");
+    checkTotal(discard, "case20 washed discard");
+
+    FoodTag servedTag = FoodTag{};
+    check(discard.tryPlate(0, 902) == PlateResult::Ok &&
+              discard.tryServe(0, &servedTag) == PlateResult::Ok,
+          "case20 a plate awaiting return is prepared");
+    check(discard.tryDiscardDish(0) == PlateResult::PlateNotLoaded,
+          "case20 an awaiting-return plate cannot be discarded");
+    discard.update(discard.returnDelay() + 0.1f, false);
+    check(discard.state(0) == PlateState::Dirty,
+          "case20 the returned plate becomes dirty");
+    check(discard.tryDiscardDish(0) == PlateResult::PlateNotLoaded,
+          "case20 a returned dirty plate cannot be discarded again");
+    checkTotal(discard, "case20 returned plate");
+
     std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
     if (g_failures == 0) {
         std::printf("SELFCHECK PASS\n");

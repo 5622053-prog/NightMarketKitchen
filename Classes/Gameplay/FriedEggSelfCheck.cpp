@@ -67,13 +67,15 @@ bool RunFriedEggSelfCheck()
 
     Item rice = MakePiece(IngredientId::Rice);
     const Item riceBefore = rice;
-    Check(pan.Put(rice) == FoodResult::SlotOccupied, "case1 occupied pan rejects rice");
-    Check(pan.Peek() != nullptr && *pan.Peek() == eggBefore, "case1 original egg unchanged");
+    Check(pan.Put(rice) == FoodResult::Ok, "case1 second ingredient enters pan");
+    Check(pan.Count() == 2 && pan.Peek()->kind == Item::Kind::Piece,
+        "case1 two ingredients stay a piece with two parts");
     Check(rice == riceBefore, "case1 second item unchanged");
     pan.Clear();
 
-    Check(pan.Put(rice) == FoodResult::InvalidFood, "case2 rice cannot enter egg pan");
-    Check(pan.IsEmpty() && rice == riceBefore, "case2 invalid rice changes nothing");
+    Check(pan.Put(rice) == FoodResult::Ok, "case2 rice can enter empty pan");
+    pan.Clear();
+    Check(pan.IsEmpty() && rice == riceBefore, "case2 rice put leaves caller unchanged");
 
     Item cookedEgg = MakePiece(IngredientId::Egg);
     AdvanceHeat(cookedEgg.parts[0], 2.0f, true);

@@ -62,6 +62,10 @@ list(APPEND GAME_SOURCE
      third_party/cocos-template/Classes/AppDelegate.cpp
      third_party/cocos-template/Classes/HelloWorldScene.cpp
      Classes/World/GameScene.cpp
+     Classes/World/GameHud.cpp
+     Classes/World/RoundState.cpp
+     Classes/Plates/RecipeBook.cpp
+     Classes/Plates/RecipeSelfCheck.cpp
      Classes/World/KitchenLayout.cpp
      Classes/Gameplay/FoodRules.cpp
      Classes/Gameplay/FoodSelfCheck.cpp
@@ -73,6 +77,11 @@ list(APPEND GAME_SOURCE
      Classes/Gameplay/FriedEggDish.cpp
      Classes/Gameplay/PlatingStation.cpp
      Classes/Gameplay/FriedEggSelfCheck.cpp
+     Classes/Gameplay/RiceBin.cpp
+     Classes/Gameplay/BeefBox.cpp
+     Classes/Gameplay/CuttingBoard.cpp
+     Classes/Gameplay/DishRules.cpp
+     Classes/Gameplay/Stage4SelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
      Classes/Plates/OrderBook.cpp
@@ -83,6 +92,10 @@ list(APPEND GAME_HEADER
      third_party/cocos-template/Classes/AppDelegate.h
      third_party/cocos-template/Classes/HelloWorldScene.h
      Classes/World/GameScene.h
+     Classes/World/KitchenText.h
+     Classes/World/RoundState.h
+     Classes/Plates/RecipeBook.h
+     Classes/Plates/RecipeSelfCheck.h
      Classes/World/KitchenLayout.h
      Classes/Gameplay/FoodTypes.h
      Classes/Gameplay/FoodRules.h
@@ -97,12 +110,28 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/FriedEggDish.h
      Classes/Gameplay/PlatingStation.h
      Classes/Gameplay/FriedEggSelfCheck.h
+     Classes/Gameplay/RiceBin.h
+     Classes/Gameplay/BeefBox.h
+     Classes/Gameplay/CuttingBoard.h
+     Classes/Gameplay/DishRules.h
+     Classes/Gameplay/Stage4SelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
      Classes/Plates/OrderBook.h
      Classes/Plates/ScoreRules.h
      Classes/Plates/OrderSelfCheck.h
      )
+# === [本步新增：阶段4 Windows 增量构建] begin ===
+# 部分 MSVC / Ninja 缓存不能识别本机中文头文件提示。
+# 显式依赖本组头文件，防止模板入口用旧的 GameScene 大小创建新场景。
+# 只影响游戏源文件，不会触发引擎重编译。
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    foreach(header IN LISTS GAME_HEADER)
+        set_property(SOURCE ${GAME_SOURCE} APPEND PROPERTY OBJECT_DEPENDS
+                     "${CMAKE_CURRENT_SOURCE_DIR}/${header}")
+    endforeach()
+endif()
+# === [本步新增：阶段4 Windows 增量构建] end ===
 if(ANDROID)
     # change APP_NAME to the share library name for Android, it's value depend on AndroidManifest.xml
     set(APP_NAME MyGame)

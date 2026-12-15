@@ -1,0 +1,6 @@
+2026-12-14　第四阶段 A 集成与验收
+本轮请求涉及按第四阶段方针完成第一关，并从第五阶段起减少 A 同时承担的任务。
+采用范围：Codex 在第三阶段 4464cd3 基础上接入 B cfe8567 和 C 89fb1fb。A 侧代码由 Codex 辅助生成与修改，包含 World/GameScene.h、GameScene.cpp、GameHud.cpp、KitchenText.h、RoundState.h/.cpp，KitchenLayout.h 注释和 CMakeLists.txt。未代替 B、C 声明其各自的 AI 使用情况。
+执行顺序：先接自检与编译，再接三种食材、切配和装盘，最后接独立订单、暂停结算与中文界面。测试中发现 Release 沿用了旧的程序入口目标文件，补全头文件依赖并重新验证。
+验证：分别对 Debug、Release 使用本机临时场景测试程序，覆盖五菜、订单截止、暂停、重开和洗盘。临时测试基于此前的 Cocos 场景驱动扩展，不写入正式游戏。结果详见 docs/checks/STAGE4.md。
+本记录说明采用范围，期末须另行保留并提交与采用代码有关的原始对话，成员需自行理解、验证并能解释。

@@ -1,5 +1,5 @@
 ﻿// Classes/Plates/RecipeSelfCheck.cpp
-// 阶段 4 自检：五菜精确匹配、缺料/错料/焦料拒绝、加入顺序不敏感。
+// 阶段 4/5 自检：两关九道菜精确匹配、缺料/错料/焦料/切配拒绝、加入顺序不敏感。
 //
 // 依据：最终要求/夜市游戏_第四阶段三天工作方针.pdf 第 2 页
 //   C：新建 RecipeBook，五菜精确匹配，缺料/错料/焦料拒绝，加入顺序不敏感。
@@ -10,6 +10,8 @@
 #include <initializer_list>
 
 #include "RecipeBook.h"
+#include "LevelMenu.h"
+#include "ScoreRules.h"
 
 namespace nmk {
 namespace {
@@ -178,22 +180,70 @@ bool RunRecipeSelfCheck() {
                   .result == RecipeResult::BeefNotCut,
           "case5 whole beef without cutting is refused");
 
-    // === [本步新增：第五阶段] begin ===
-    // ---- 6. 炭烤菜和跨关原料误配 ----
-    const auto pepper = Cooked(IngredientId::Pepper);
-    const auto mushroom = Cooked(IngredientId::Mushroom, CutState::Cuted);
-    const auto beef = Cooked(IngredientId::Beef, CutState::Cuted);
-    check(MatchRecipe(Mix({pepper})) == DishId::GrilledPepper, "whole grilled pepper");
-    check(MatchRecipe(Mix({mushroom})) == DishId::GrilledMushroom, "chopped grilled mushroom");
-    check(MatchRecipe(Mix({beef, pepper})) == DishId::PepperBeefSkewer, "pepper and beef platter");
-    check(MatchRecipe(Mix({mushroom, beef})) == DishId::MushroomBeefSkewer, "mushroom and beef platter");
-    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom)})).result == RecipeResult::MushroomNotCut,
-          "whole mushroom refused");
-    check(CheckRecipe(Mix({Cooked(IngredientId::Rice), pepper})).result == RecipeResult::NoMatchingDish,
-          "cross-level ingredients don't match a dish");
-    check(CheckRecipe(Mix({Cooked(static_cast<IngredientId>(999))})).result == RecipeResult::UnknownIngredient,
-          "unknown ingredient refused");
-    // === [本步新增：第五阶段] end ===
+    // ---- 6. 未知原料 ----
+    check(CheckRecipe(Mix({Cooked(IngredientId::Rice),
+                           Cooked(static_cast<IngredientId>(99))}))
+                  .result == RecipeResult::UnknownIngredient,
+          "case6 an unknown ingredient id is refused");
+
+    // ---- 6b. 阶段 5 第二关四道菜 ----
+    check(CheckRecipe(Mix({Cooked(IngredientId::Pepper)})).dish ==
+              DishId::GrilledPepper,
+          "case6b pepper matches GrilledPepper");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom, CutState::Cuted)})).dish ==
+              DishId::GrilledMushroom,
+          "case6b cut mushroom matches GrilledMushroom");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Pepper),
+                           Cooked(IngredientId::Beef, CutState::Cuted)}))
+                  .dish == DishId::PepperBeefSkewer,
+          "case6b pepper + cut beef matches PepperBeefPlatter");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom, CutState::Cuted),
+                           Cooked(IngredientId::Beef, CutState::Cuted)}))
+                  .dish == DishId::MushroomBeefSkewer,
+          "case6b cut mushroom + cut beef matches MushroomBeefPlatter");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Beef, CutState::Cuted),
+                           Cooked(IngredientId::Mushroom, CutState::Cuted)}))
+                  .dish == DishId::MushroomBeefSkewer,
+          "case6b platter ingredients are order-insensitive");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom, CutState::Whole)}))
+                  .result == RecipeResult::MushroomNotCut,
+          "case6b whole mushroom is refused as not cut");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Pepper),
+                           Cooked(IngredientId::Beef, CutState::Whole)}))
+                  .result == RecipeResult::BeefNotCut,
+          "case6b whole beef in a platter is refused");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom, CutState::Cuted),
+                           Cooked(IngredientId::Beef, CutState::Whole)}))
+                  .result == RecipeResult::BeefNotCut,
+          "case6b whole beef is refused even when mushroom is cut");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom, CutState::Cuted),
+                           Cooked(IngredientId::Mushroom, CutState::Cuted)}))
+                  .result == RecipeResult::ExtraIngredient,
+          "case6b two mushrooms are refused as extra");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Pepper),
+                           Cooked(IngredientId::Mushroom, CutState::Cuted)}))
+                  .result == RecipeResult::NoMatchingDish,
+          "case6b pepper + mushroom has no recipe");
+
+    Item dishPlatter;
+    dishPlatter.kind = Item::Kind::Dish;
+    dishPlatter.count = 2;
+    dishPlatter.dish = DishId::PepperBeefSkewer;
+    dishPlatter.parts[0] = Cooked(IngredientId::Pepper);
+    dishPlatter.parts[1] = Cooked(IngredientId::Beef, CutState::Cuted);
+    check(CheckRecipe(dishPlatter).result == RecipeResult::Ok &&
+              CheckRecipe(dishPlatter).dish == DishId::PepperBeefSkewer,
+          "case6b a Dish labelled PepperBeefPlatter matches its parts");
+
+    // ---- 6c. 阶段 5 四道菜分值 ----
+    check(ScoreForDish(DishId::GrilledPepper) == kGrilledPepperScore,
+          "case6c GrilledPepper uses the configured score");
+    check(ScoreForDish(DishId::GrilledMushroom) == kGrilledMushroomScore,
+          "case6c GrilledMushroom uses the configured score");
+    check(ScoreForDish(DishId::PepperBeefSkewer) == kPepperBeefScore,
+          "case6c PepperBeefPlatter uses the configured score");
+    check(ScoreForDish(DishId::MushroomBeefSkewer) == kMushroomBeefScore,
+          "case6c MushroomBeefPlatter uses the configured score");
 
     // ---- 7. 米饭的切配状态不影响结果 ----
     check(CheckRecipe(Mix({Cooked(IngredientId::Rice, CutState::Cuted)})).dish ==
@@ -208,6 +258,27 @@ bool RunRecipeSelfCheck() {
           "case8 CheckRecipe reports Ok and the dish");
     check(MatchRecipe(beefEggRice) == match.dish,
           "case8 MatchRecipe returns the same dish");
+
+    check(CheckRecipe(Mix({Cooked(IngredientId::Rice), Cooked(IngredientId::Pepper)})).result ==
+              RecipeResult::NoMatchingDish,
+          "case6b rice + pepper is not a valid cross-level dish");
+
+    // ---- 9. 两关固定菜单 ----
+    const auto& street = DishesForLevel(LevelId::Rice);
+    check(street.size() == 5u &&
+              street[0] == DishId::FriedEgg &&
+              street[4] == DishId::BeefEggFriedRice,
+          "case9 level 1 has the five street dishes");
+    const auto& grill = DishesForLevel(LevelId::Grill);
+    check(grill.size() == 4u &&
+              grill[0] == DishId::GrilledPepper &&
+              grill[3] == DishId::MushroomBeefSkewer,
+          "case9 level 2 has the four grill dishes");
+    check(grill[0] != DishId::FriedEgg && street[0] != DishId::GrilledPepper,
+          "case9 the two level menus do not overlap");
+    check(DishesForLevel(static_cast<LevelId>(99)).size() == 5u ||
+              DishesForLevel(static_cast<LevelId>(99)).size() == 4u,
+          "case9 an unknown level falls back to a valid menu");
 
     std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
     if (g_failures == 0) {

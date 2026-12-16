@@ -4,6 +4,7 @@
 #include "Gameplay/Stage4SelfCheck.h"
 #include "Plates/RecipeSelfCheck.h"
 #include "Plates/RecipeBook.h"
+#include "Plates/LevelMenu.h"
 #include "Plates/ScoreRules.h"
 #include "Gameplay/FoodRules.h"
 #include "Gameplay/FoodSelfCheck.h"
@@ -573,20 +574,12 @@ void GameScene::stopInput()
 
 void GameScene::addNextOrder()
 {
-    // 顺序固定，方便首次试玩先学简单菜。只排菜号，不重复实现配方。
-    using nmk::DishId;
-    static const std::array<DishId, 5> menu{
-        DishId::FriedEgg, DishId::FriedRice, DishId::EggFriedRice,
-        DishId::BeefFriedRice, DishId::BeefEggFriedRice
-    };
-    static const std::array<DishId, 4> grillMenu{
-        DishId::GrilledPepper, DishId::GrilledMushroom,
-        DishId::PepperBeefSkewer, DishId::MushroomBeefSkewer
-    };
-    const bool grill = level_ == nmk::LevelId::Grill;
-    const auto dish = grill ? grillMenu[nextDish_] : menu[nextDish_];
-    const int count = static_cast<int>(grill ? grillMenu.size() : menu.size());
-    if (orderBook_.addOrder(dish)) nextDish_ = (nextDish_ + 1) % count;
+    // 菜单由 C 的 LevelMenu 统一提供；这里只按当前关卡排菜号，不重复实现配方。
+    const auto& menu = nmk::DishesForLevel(level_);
+    const int index = nextDish_ % static_cast<int>(menu.size());
+    const nmk::DishId dish = menu[static_cast<std::size_t>(index)];
+    if (orderBook_.addOrder(dish))
+        nextDish_ = (nextDish_ + 1) % static_cast<int>(menu.size());
 }
 
 void GameScene::resetScene()

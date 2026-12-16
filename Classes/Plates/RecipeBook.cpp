@@ -1,5 +1,5 @@
 ﻿// Classes/Plates/RecipeBook.cpp
-// 阶段 4：五道菜的配方匹配实现。
+// 炒饭与炭烤菜的配方匹配实现。
 //
 // 五道菜（每种原料各一件）：
 //   煎蛋        = Egg
@@ -8,7 +8,7 @@
 //   牛肉炒饭    = Rice + Beef(切好)
 //   牛肉蛋炒饭  = Rice + Egg + Beef(切好)
 //
-// 匹配前先做统一校验：形态、件数、生熟、焦、牛肉是否切；
+// 匹配前先做统一校验：形态、件数、生熟、焦、牛肉和香菇是否切；
 // 全部合格后再按原料集合比对，顺序不参与判断。
 
 #include "RecipeBook.h"
@@ -16,10 +16,13 @@
 namespace nmk {
 namespace {
 
+// === [本步新增：第五阶段] begin ===
 struct Counts {
     int rice = 0;
     int egg = 0;
     int beef = 0;
+    int pepper = 0;
+    int mushroom = 0;
 };
 
 struct RecipeDef {
@@ -27,15 +30,21 @@ struct RecipeDef {
     int rice;
     int egg;
     int beef;
+    int pepper = 0;
+    int mushroom = 0;
 };
 
-// 阶段 4 的五道菜；顺序不影响结果
+// 原料顺序不影响匹配结果。
 const RecipeDef kRecipes[] = {
     {DishId::FriedEgg, 0, 1, 0},
     {DishId::FriedRice, 1, 0, 0},
     {DishId::EggFriedRice, 1, 1, 0},
     {DishId::BeefFriedRice, 1, 0, 1},
     {DishId::BeefEggFriedRice, 1, 1, 1},
+    {DishId::GrilledPepper, 0, 0, 0, 1, 0},
+    {DishId::GrilledMushroom, 0, 0, 0, 0, 1},
+    {DishId::PepperBeefSkewer, 0, 0, 1, 1, 0},
+    {DishId::MushroomBeefSkewer, 0, 0, 1, 0, 1},
 };
 
 RecipeMatch MakeResult(DishId dish, RecipeResult result) {
@@ -57,11 +66,18 @@ bool AddIngredient(Counts& counts, IngredientId id) {
         case IngredientId::Beef:
             ++counts.beef;
             return true;
+        case IngredientId::Pepper:
+            ++counts.pepper;
+            return true;
+        case IngredientId::Mushroom:
+            ++counts.mushroom;
+            return true;
         default:
-            return false;  // Pepper / Mushroom 留给阶段 5
+            return false;
     }
 }
 
+// === [本步新增：第五阶段] end ===
 }  // namespace
 
 const char* ToString(RecipeResult result) {
@@ -73,6 +89,7 @@ const char* ToString(RecipeResult result) {
         case RecipeResult::UnknownIngredient:  return "UnknownIngredient";
         case RecipeResult::RawIngredient:      return "RawIngredient";
         case RecipeResult::BurntIngredient:    return "BurntIngredient";
+        case RecipeResult::MushroomNotCut:     return "MushroomNotCut";
         case RecipeResult::BeefNotCut:         return "BeefNotCut";
         case RecipeResult::DishMismatch:       return "DishMismatch";
         case RecipeResult::MissingIngredient:  return "MissingIngredient";
@@ -112,16 +129,25 @@ RecipeMatch CheckRecipe(const Item& ingredients) {
         if (piece.id == IngredientId::Beef && piece.cut != CutState::Cuted) {
             return MakeResult(DishId::None, RecipeResult::BeefNotCut);
         }
-        if (counts.rice > 1 || counts.egg > 1 || counts.beef > 1) {
+        // === [本步新增：第五阶段] begin ===
+        if (piece.id == IngredientId::Mushroom && piece.cut != CutState::Cuted) {
+            return MakeResult(DishId::None, RecipeResult::MushroomNotCut);
+        }
+        if (counts.rice > 1 || counts.egg > 1 || counts.beef > 1 ||
+            counts.pepper > 1 || counts.mushroom > 1)
+        // === [本步新增：第五阶段] end ===
+        {
             return MakeResult(DishId::None, RecipeResult::ExtraIngredient);
         }
     }
 
-    // 3. 精确匹配五道菜
+    // 3. 精确匹配完整的一份菜
     for (const RecipeDef& recipe : kRecipes) {
         if (counts.rice == recipe.rice &&
             counts.egg == recipe.egg &&
-            counts.beef == recipe.beef) {
+            counts.beef == recipe.beef &&
+            counts.pepper == recipe.pepper &&
+            counts.mushroom == recipe.mushroom) {
             if (ingredients.kind == Item::Kind::Dish &&
                 ingredients.dish != DishId::None &&
                 ingredients.dish != recipe.dish) {
@@ -135,7 +161,9 @@ RecipeMatch CheckRecipe(const Item& ingredients) {
     for (const RecipeDef& recipe : kRecipes) {
         if (counts.rice <= recipe.rice &&
             counts.egg <= recipe.egg &&
-            counts.beef <= recipe.beef) {
+            counts.beef <= recipe.beef &&
+            counts.pepper <= recipe.pepper &&
+            counts.mushroom <= recipe.mushroom) {
             return MakeResult(DishId::None, RecipeResult::MissingIngredient);
         }
     }

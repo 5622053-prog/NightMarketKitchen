@@ -60,3 +60,7 @@ Records: docs/checks/STAGE3.txt; docs/checks/STAGE4_PLAN.txt; docs/ai/conversati
 2026-12-14  Stage 4 integration: Codex assisted the A-side implementation, validation and incremental build fix. See docs/ai/conversations/2026-12-14_A_stage4.txt and docs/checks/STAGE4.md.
 
 2026-12-16  Table plating: Codex assisted the shared plate-by-ID path, context prompts, and Windows Release gameplay tests. See docs/checks/STAGE4.md.
+
+2026-12-16  Stage 5: Codex implemented the agreed layout, level selection, grill/recipes integration and workshop feedback in Classes/World, Classes/Gameplay, and Classes/Plates. The prior B/C contributions remain under their original commits. See docs/checks/STAGE5.md for behavior and checks. Retain the associated Codex conversation for the course submission.
+
+Stage 5 plating update: Codex assisted with burnt serving tags and direct plate pickup in Classes/Gameplay/FoodTypes.h and Classes/World/GameScene.h/.cpp. The existing OrderBook rejects burnt food. See docs/checks/STAGE5.md and retain the associated conversation for the course submission.

@@ -175,7 +175,6 @@ bool GameScene::init()
 
     keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
-    // === [本步新增：阶段4订单与营业状态] begin ===
         using Key = cocos2d::EventKeyboard::KeyCode;
         if (key == Key::KEY_R && !resetKeyDown_)
         {
@@ -199,7 +198,6 @@ bool GameScene::init()
             interactPending_ = true; // 本帧只受理一次，不在按键回调里直接结算
         }
         if (key == Key::KEY_F) workKeyDown_ = true;
-    // === [本步新增：阶段4订单与营业状态] end ===
     };
 
     keyboard->onKeyReleased = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
@@ -479,7 +477,6 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
     }
 }
 
-// === [本步新增：阶段4订单与营业状态] begin ===
 void GameScene::stopInput()
 {
     moveLeft_ = moveRight_ = moveUp_ = moveDown_ = false;
@@ -498,7 +495,6 @@ void GameScene::addNextOrder()
     if (orderBook_.addOrder(menu[nextDish_]))
         nextDish_ = (nextDish_ + 1) % static_cast<int>(menu.size());
 }
-// === [本步新增：阶段4订单与营业状态] end ===
 
 void GameScene::resetScene()
 {
@@ -526,15 +522,15 @@ void GameScene::resetScene()
     plateLocations_.assign(plateSystem_.plateCount(), PlateLocation::OnRack);
     returnQueue_.clear();
 
-    // === [本步新增：阶段4订单与营业状态] begin ===
     orderBook_.reset();
     servedCount_ = 0;
     nextDish_ = 0;
     addNextOrder();  // 开局先出两单，第三单错峰进来
     addNextOrder();
     refillIn_ = 6.0f;
-    feedbackText_ = "先从右下角拿净盘，放到右上方装盘台。牛肉要先切丁。";
-    // === [本步新增：阶段4订单与营业状态] end ===
+    // === [本步新增：普通桌装盘] begin ===
+    feedbackText_ = "从右下角拿净盘，放到空桌或装盘台。熟菜可直接装进净盘。";
+    // === [本步新增：普通桌装盘] end ===
 
     if (chef_ != nullptr)
     {
@@ -571,7 +567,6 @@ void GameScene::setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed)
 
 void GameScene::update(float dt)
 {
-    // === [本步新增：阶段4订单与营业状态] begin ===
     // 暂停、结算后不推进任何模块。与移动一样，切窗时限制单帧最大步长。
     if (!round_.playing()) return;
     const float stepDt = round_.advance(std::min(dt, 0.05f));
@@ -601,7 +596,6 @@ void GameScene::update(float dt)
             refillIn_ = 6.0f;
         }
     }
-    // === [本步新增：阶段4订单与营业状态] end ===
 
     const float dx = (moveRight_ ? 1.0f : 0.0f) - (moveLeft_ ? 1.0f : 0.0f);
     const float dz = (moveDown_ ? 1.0f : 0.0f) - (moveUp_ ? 1.0f : 0.0f);
@@ -904,13 +898,46 @@ void GameScene::interactWithPlateRack()
         plateLocations_[pickedId] = PlateLocation::InHand;
         handKind_ = HandKind::Plate;
         heldPlateId_ = pickedId;
-        feedbackText_ = "取到净盘，放到出餐口旁边的装盘台。";
+        // === [本步新增：普通桌装盘] begin ===
+        feedbackText_ = "取到净盘，可放在空桌或装盘台上。";
+        // === [本步新增：普通桌装盘] end ===
     }
     else
     {
         feedbackText_ = "没有净盘了，请到回收台取盘清洗。";
     }
 }
+
+// === [本步新增：普通桌装盘] begin ===
+void GameScene::plateHeldFood(nmk::PlateId plateId)
+{
+    // 桌面与装盘台都校验同一份菜谱。失败时食材留在手上，盘子留在原位。
+    const auto match = nmk::CheckRecipe(heldFood_);
+    if (match.result != nmk::RecipeResult::Ok)
+    {
+        if (match.result == nmk::RecipeResult::BurntIngredient)
+            feedbackText_ = "烧焦的菜不能装盘，请丢到垃圾桶。";
+        else if (match.result == nmk::RecipeResult::RawIngredient)
+            feedbackText_ = "食材还没全熟，请回锅继续加热。";
+        else
+            feedbackText_ = "配方不符，牛肉要切丁并搭配米饭。";
+        return;
+    }
+
+    const auto result = nmk::PlatingStation::PlateDishOnPlate(plateId, heldFood_, match.dish, plateSystem_);
+    if (result == nmk::PlatingResult::Ok)
+    {
+        handKind_ = HandKind::None;
+        feedbackText_ = std::string(DishName(match.dish)) + "已装盘，再按 E 端起。";
+    }
+    else if (result == nmk::PlatingResult::NoPlate)
+        feedbackText_ = "装盘台缺净盘，可先把菜放在空桌上。";
+    else if (plateSystem_.state(plateId) == nmk::PlateState::Loaded)
+        feedbackText_ = "台上的盘子已经装菜了。";
+    else
+        feedbackText_ = "装盘需要空的净盘。";
+}
+// === [本步新增：普通桌装盘] end ===
 
 void GameScene::interactWithPlatingStation()
 {
@@ -932,29 +959,13 @@ void GameScene::interactWithPlatingStation()
         return;
     }
 
+    // === [本步新增：普通桌装盘] begin ===
     if (handKind_ == HandKind::Food)
     {
-        // C 根据真实原料识别成品，B 只负责把通过检查的菜放到盘里。
-        const auto match = nmk::CheckRecipe(heldFood_);
-        if (match.result != nmk::RecipeResult::Ok)
-        {
-            if (match.result == nmk::RecipeResult::BurntIngredient)
-                feedbackText_ = "烧焦的菜不能装盘，请丢到垃圾桶。";
-            else if (match.result == nmk::RecipeResult::RawIngredient)
-                feedbackText_ = "食材还没全熟，请回锅继续加热。";
-            else
-                feedbackText_ = "配方不符，牛肉要切丁并搭配米饭。";
-            return;
-        }
-        const auto result = platingStation_.PlateDish(heldFood_, match.dish, plateSystem_);
-        if (result == nmk::PlatingResult::Ok)
-        {
-            handKind_ = HandKind::None; // B 成功后已清空 heldFood_
-            feedbackText_ = std::string(DishName(match.dish)) + "已装盘，再按 E 端起。";
-        }
-        else feedbackText_ = platingStation_.HasPlate() ? "台上的盘子已经装菜了。" : "装盘台缺净盘，可先把菜放在空桌上。";
+        plateHeldFood(platingStation_.PlateOnStation());
         return;
     }
+    // === [本步新增：普通桌装盘] end ===
 
     nmk::PlateId takenId = nmk::kInvalidPlateId;
     const nmk::PlatingResult result = platingStation_.TakePlate(takenId);
@@ -1111,11 +1122,13 @@ void GameScene::interactWithEmptyTable(int tableIndex)
 
     if (handKind_ == HandKind::Food)
     {
+        // === [本步新增：普通桌装盘] begin ===
         if (tablePlateId != nmk::kInvalidPlateId)
         {
-            feedbackText_ = tableName + "已有物品，先腾空桌面。";
+            plateHeldFood(tablePlateId);
             return;
         }
+        // === [本步新增：普通桌装盘] end ===
         const std::string foodName = DescribeFoodItem(heldFood_);
         const nmk::FoodResult result = table.Put(heldFood_);
         if (result == nmk::FoodResult::Ok)
@@ -1149,7 +1162,11 @@ void GameScene::interactWithEmptyTable(int tableIndex)
         plateLocations_[placedId] = PlateLocation::OnTable;
         heldPlateId_ = nmk::kInvalidPlateId;
         handKind_ = HandKind::None;
+        // === [本步新增：普通桌装盘] begin ===
         feedbackText_ = "已把餐盘放在" + tableName;
+        if (plateSystem_.state(placedId) == nmk::PlateState::Free)
+            feedbackText_ += "，拿熟菜来按 E 装盘。";
+        // === [本步新增：普通桌装盘] end ===
         return;
     }
 
@@ -1396,12 +1413,10 @@ void GameScene::refreshVisuals()
         }
     }
 
-    // === [本步新增：阶段4订单与计时界面] begin ===
     // 场景只管理位置。积分和剩余时间由 HUD 读取对应系统。
     topHudLabel_->setString(!conserved ? "餐盘数量异常" : !selfCheckSummary_.empty() ?
         "模块自检失败" : "净盘 " + std::to_string(rack) + "    回收 " + std::to_string(ret) +
         "    已交 " + std::to_string(servedCount_));
-    // === [本步新增：阶段4订单与计时界面] end ===
 
     if (bottomStatusLabel_ != nullptr)
     {
@@ -1430,6 +1445,11 @@ void GameScene::refreshVisuals()
                 else if (tablePlateIds_[target.subIndex] != nmk::kInvalidPlateId)
                 {
                     targetStr += " [" + DescribePlate(tablePlateIds_[target.subIndex], plateSystem_) + "]";
+                    // === [本步新增：普通桌装盘] begin ===
+                    if (handKind_ == HandKind::Food &&
+                        plateSystem_.state(tablePlateIds_[target.subIndex]) == nmk::PlateState::Free)
+                        targetStr += "  E 装盘";
+                    // === [本步新增：普通桌装盘] end ===
                 }
                 else
                 {

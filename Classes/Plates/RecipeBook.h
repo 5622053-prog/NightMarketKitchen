@@ -1,5 +1,5 @@
 ﻿// Classes/Plates/RecipeBook.h
-// 阶段 4：五道菜的配方匹配（C 维护）
+// 炒饭与炭烤菜的配方匹配（订单模块）
 //
 // 依据：最终要求/夜市游戏_第四阶段三天工作方针.pdf 第 2、3 页
 //   C：新建 RecipeBook，五菜精确匹配，缺料/错料/焦料拒绝，加入顺序不敏感；
@@ -9,10 +9,10 @@
 //   - 一个 Item，kind 为 Piece 或 Dish，count 为 1~3；
 //   - parts 里每件是一份“已加工好”的原料；Piece 通常是单件，Dish 可带 1~3 件原料；
 //   - 如果 kind 是 Dish 且 dish 已填，dish 必须与 parts 匹配出的菜号一致，否则拒绝；
-//   - Skewer 属阶段 5，这里拒绝；
-//   - 原料只能是 Rice / Egg / Beef；Pepper、Mushroom 属阶段 5，这里拒绝；
+//   - 盘中拼盘由同一烤位加工，仍用 Piece 或 Dish；
+//   - 原料支持 Rice、Egg、Beef、Pepper、Mushroom；
 //   - 所有原料必须 Cooked；Raw / Burnt 一律拒绝；
-//   - 牛肉必须 Cuted；米饭、鸡蛋的 CutState 不影响结果；
+//   - 牛肉和香菇必须已切；其他食材的切配状态由加工位处理；
 //   - parts 的先后顺序不影响结果；同一原料重复出现算多料。
 //
 // 本文件只回答“这份原料组合是什么菜”，不扣订单、不算分、不改盘子。
@@ -33,7 +33,7 @@ enum class RecipeResult : std::uint8_t {
     Empty,               // 没有原料
     WrongForm,           // 形态不对（例如 Skewer）
     TooManyIngredients,  // 超过 3 件
-    UnknownIngredient,   // 不是阶段 4 的 Rice/Egg/Beef
+    UnknownIngredient,   // 未知原料编号
     RawIngredient,       // 有原料没熟
     BurntIngredient,     // 有原料烧焦
     BeefNotCut,          // 牛肉没有切
@@ -41,6 +41,9 @@ enum class RecipeResult : std::uint8_t {
     MissingIngredient,   // 是某道菜的子集，缺料
     ExtraIngredient,     // 重复/超量
     NoMatchingDish,      // 不属于任何一道菜
+    // === [本步新增：第五阶段] begin ===
+    MushroomNotCut,      // 香菇没有切
+    // === [本步新增：第五阶段] end ===
 };
 
 struct RecipeMatch {

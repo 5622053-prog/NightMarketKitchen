@@ -1,4 +1,3 @@
-// === [本步新增：阶段4订单与计时界面] begin ===
 #include "World/GameScene.h"
 #include "World/KitchenText.h"
 #include "Gameplay/FoodRules.h"
@@ -25,6 +24,12 @@ const char* Directions(nmk::DishId id)
     case DishId::EggFriedRice: return "米饭和鸡蛋同炒";
     case DishId::BeefFriedRice: return "牛肉切丁，和米饭同炒";
     case DishId::BeefEggFriedRice: return "牛肉切丁，和饭、蛋同炒";
+    // === [本步新增：第五阶段] begin ===
+    case DishId::GrilledPepper: return "青椒直接烤熟";
+    case DishId::GrilledMushroom: return "香菇切好再烤";
+    case DishId::PepperBeefSkewer: return "牛肉切好，与青椒同烤";
+    case DishId::MushroomBeefSkewer: return "牛肉、香菇都切好再同烤";
+    // === [本步新增：第五阶段] end ===
     default: return "";
     }
 }
@@ -70,7 +75,7 @@ bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
         timesHud_[i] = label(x,570,14,mint);
     }
     background->drawSolidRect({656,546},{952,632},panel);
-    label(804,616,15,gold,"夜市厨房    /    街口炒饭摊");
+    levelLabel_ = label(804,616,15,gold);
     clockLabel_ = label(804,589,22,cream);
     topHudLabel_ = label(804,562,14,mint);
 
@@ -140,9 +145,12 @@ void GameScene::refreshProgressBars()
     {
         const auto& wok = woks_[i];
         const auto* food = wok.Peek();
+        // === [本步新增：第五阶段] begin ===
+        const char* heating = level_ == nmk::LevelId::Grill ? "烤制" : "炒制";
         const char* state = wok.IsEmpty() ? "空" : wok.HasBurnt() ? "焦" :
-                            wok.AllCooked() ? "全熟" : "炒制";
-        wokBarLabels_[i]->setString(std::to_string(i+1) + " 号锅  " + state);
+                            wok.AllCooked() ? "全熟" : heating;
+        wokBarLabels_[i]->setString(std::to_string(i+1) + nmk::HeaterSuffix(level_) + "  " + state);
+        // === [本步新增：第五阶段] end ===
         for (int j = 0; j < 3; ++j)
         {
             auto* label = partsHud_[3*i+j];
@@ -157,7 +165,7 @@ void GameScene::refreshProgressBars()
             const bool cooked = p.cook == nmk::CookState::Cooked;
             const float safety = (rule.burnSeconds-p.heatSeconds)/(rule.burnSeconds-rule.cookSeconds);
             // 成熟后显示离烧焦还有几秒，优先取出最危险的一锅。
-            std::string status = burnt ? "  焦" : "  炒制";
+            std::string status = std::string("  ") + (burnt ? "焦" : heating);
             if (cooked)
                 status = " 熟 " + std::to_string(static_cast<int>(std::ceil(rule.burnSeconds-p.heatSeconds))) + "s";
             label->setString(nmk::PieceName(p) + status);
@@ -174,23 +182,30 @@ void GameScene::refreshProgressBars()
     Bar(progressDraw_, 18, 234, 84, board_.CutProgress(), green);
     Bar(progressDraw_, 858, 234, 84, wash, green);
 
-    const bool cover = !round_.playing();
+    const bool cover = inLevelMenu_ || !round_.playing();
     curtain_->setVisible(cover);
     resultTitle_->setVisible(cover);
     resultText_->setVisible(cover);
     if (!cover) return;
+    // === [本步新增：第五阶段] begin ===
+    if (inLevelMenu_)
+    {
+        resultTitle_->setString("夜市厨房 · 选择关卡");
+        resultText_->setString("1  街口炒饭摊      2  巷尾炭烤摊\n\n按数字键开局");
+        return;
+    }
+    // === [本步新增：第五阶段] end ===
     if (round_.finished())
     {
         const int score = orderBook_.score();
         resultTitle_->setString(score >= nmk::RoundState::targetScore ? "收摊了 · 达标" : "收摊了 · 未达标");
         resultText_->setString("完成 " + std::to_string(servedCount_) + " 单     得分 " +
             std::to_string(score) + " / " + std::to_string(nmk::RoundState::targetScore) +
-            "\n\nR  再来一局");
+            "\n\nR  再来一局      M  返回选关");
     }
     else
     {
         resultTitle_->setString("暂停营业");
-        resultText_->setString("订单和加工已暂停\n\nP  继续      R  重开");
+        resultText_->setString("订单和加工已暂停\n\nP  继续    R  重开    M  返回选关");
     }
 }
-// === [本步新增：阶段4订单与计时界面] end ===

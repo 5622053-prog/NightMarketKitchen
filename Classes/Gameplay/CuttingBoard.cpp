@@ -8,10 +8,11 @@ namespace nmk
 {
 namespace
 {
-constexpr float kBeefCutSeconds = 2.0f;
+constexpr float kCutSeconds = 2.0f;
 
-// 判断物品是不是一份可以切配的整块生牛肉
-bool IsWholeRawBeef(const Item& item)
+// === [本步新增：第五阶段] begin ===
+// 允许一份需要切配的生食材。
+bool CanChop(const Item& item)
 {
     if (item.IsEmpty() ||
         item.kind != Item::Kind::Piece ||
@@ -21,14 +22,15 @@ bool IsWholeRawBeef(const Item& item)
     }
 
     const FoodPiece& piece = item.parts[0];
-    const IngredientRule rule = RuleOf(IngredientId::Beef);
-    return piece.id == IngredientId::Beef &&
+    const IngredientRule rule = RuleOf(piece.id);
+    return rule.requiresCut &&
         piece.cut == CutState::Whole &&
         piece.cook == CookState::Raw &&
         std::isfinite(piece.heatSeconds) &&
         piece.heatSeconds >= 0.0f &&
         piece.heatSeconds < rule.cookSeconds;
 }
+// === [本步新增：第五阶段] end ===
 }
 
 // 判断切配台是否为空
@@ -43,7 +45,7 @@ const Item* CuttingBoard::Peek() const
     return _slot.Peek();
 }
 
-// 判断台上的牛肉是否已经切好
+// 判断台上的食材是否已经切好
 bool CuttingBoard::IsCut() const
 {
     const Item* item = Peek();
@@ -64,11 +66,11 @@ float CuttingBoard::CutProgress() const
     {
         return 1.0f;
     }
-    const float progress = _cutSeconds / kBeefCutSeconds;
+    const float progress = _cutSeconds / kCutSeconds;
     return progress > 1.0f ? 1.0f : progress;
 }
 
-// 放一份整块生牛肉 失败时不改变台面和调用方物品
+// 放一份可切配的生食材 失败时不改变台面和调用方物品
 FoodResult CuttingBoard::Put(const Item& item)
 {
     if (item.IsEmpty())
@@ -79,7 +81,9 @@ FoodResult CuttingBoard::Put(const Item& item)
     {
         return FoodResult::SlotOccupied;
     }
-    if (!IsWholeRawBeef(item))
+    // === [本步新增：第五阶段] begin ===
+    if (!CanChop(item))
+    // === [本步新增：第五阶段] end ===
     {
         return FoodResult::InvalidFood;
     }
@@ -111,8 +115,8 @@ void CuttingBoard::Update(float dt, bool cuttingHeld)
         return;
     }
 
-    _cutSeconds = std::min(kBeefCutSeconds, _cutSeconds + dt);
-    if (_cutSeconds >= kBeefCutSeconds)
+    _cutSeconds = std::min(kCutSeconds, _cutSeconds + dt);
+    if (_cutSeconds >= kCutSeconds)
     {
         piece.cut = CutState::Cuted;
     }

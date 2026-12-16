@@ -43,6 +43,11 @@ public:
     // 把手中全部成熟的锅中食材按指定菜品装盘 成功才清空手中物品
     PlatingResult PlateDish(Item& hand, DishId dish, PlateSystem& plates);
 
+    // === [本步新增：普通桌装盘] begin ===
+    // 使用已在台面上的盘号装菜，餐盘位置仍由场景管理。
+    static PlatingResult PlateDishOnPlate(PlateId id, Item& hand, DishId dish, PlateSystem& plates);
+    // === [本步新增：普通桌装盘] end ===
+
     // 清空台面记录
     void Clear();
 

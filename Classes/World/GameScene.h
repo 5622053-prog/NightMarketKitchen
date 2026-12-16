@@ -63,7 +63,6 @@ private:
     void buildStationDecor(const nmk::StationCell& cell);
     bool buildHudVisuals(const cocos2d::Size& visibleSize);
     void resetScene();
-// === [本步新增：阶段4订单与营业状态] begin ===
     void addNextOrder();
     void stopInput();
     nmk::RoundState round_;
@@ -71,7 +70,6 @@ private:
     float refillIn_ = 0.0f; // 补单的等待时间
     bool pauseKeyDown_ = false;
     bool interactPending_ = false; // 先推进本帧倒计时，再处理 E
-// === [本步新增：阶段4订单与营业状态] end ===
 
 
     // 按键、交互分派与状态同步
@@ -82,6 +80,9 @@ private:
     void interactWithWok(int wokIndex);
     void interactWithPlateRack();
     void interactWithPlatingStation();
+    // === [本步新增：普通桌装盘] begin ===
+    void plateHeldFood(nmk::PlateId plateId);
+    // === [本步新增：普通桌装盘] end ===
     void interactWithServingCounter(); // A 只接收操作与维护盘位置，交单和得分调用 C 的 OrderBook
     void interactWithDirtyReturn();
     void interactWithWashSink();
@@ -122,7 +123,6 @@ private:
     std::vector<cocos2d::Sprite3D*> returnPlateNodes_;
     cocos2d::Sprite3D* sinkPlateNode_ = nullptr;
 
-// === [本步新增：阶段4订单与计时界面] begin ===
     // 每个工位和每张票只创建一次文字节点，刷新时直接更新内容。
     cocos2d::Label* topHudLabel_ = nullptr;
     cocos2d::Label* clockLabel_ = nullptr;
@@ -139,7 +139,6 @@ private:
     cocos2d::DrawNode* curtain_ = nullptr; // 暂停与结算共用的遮罩
     cocos2d::Label* resultTitle_ = nullptr;
     cocos2d::Label* resultText_ = nullptr;
-// === [本步新增：阶段4订单与计时界面] end ===
 
     // 移动与按键状态
     float playerX_ = nmk::kLevel1SpawnX;

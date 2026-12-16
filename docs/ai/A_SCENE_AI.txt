@@ -58,3 +58,5 @@ Validation: official build BUILD_OK; 66 actual-scene programmatic keyboard check
 Records: docs/checks/STAGE3.txt; docs/checks/STAGE4_PLAN.txt; docs/ai/conversations/2026-12-11_A_stage3_closeout.txt. Stage 4 is planning only; the related original AI conversations must be retained for the course submission.
 
 2026-12-14  Stage 4 integration: Codex assisted the A-side implementation, validation and incremental build fix. See docs/ai/conversations/2026-12-14_A_stage4.txt and docs/checks/STAGE4.md.
+
+2026-12-16  Table plating: Codex assisted the shared plate-by-ID path, context prompts, and Windows Release gameplay tests. See docs/checks/STAGE4.md.

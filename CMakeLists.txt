@@ -82,6 +82,10 @@ list(APPEND GAME_SOURCE
      Classes/Gameplay/CuttingBoard.cpp
      Classes/Gameplay/DishRules.cpp
      Classes/Gameplay/Stage4SelfCheck.cpp
+     Classes/Gameplay/PepperBox.cpp
+     Classes/Gameplay/MushroomBox.cpp
+     Classes/Gameplay/GrillStation.cpp
+     Classes/Gameplay/Stage5SelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
      Classes/Plates/OrderBook.cpp
@@ -115,6 +119,10 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/CuttingBoard.h
      Classes/Gameplay/DishRules.h
      Classes/Gameplay/Stage4SelfCheck.h
+     Classes/Gameplay/PepperBox.h
+     Classes/Gameplay/MushroomBox.h
+     Classes/Gameplay/GrillStation.h
+     Classes/Gameplay/Stage5SelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
      Classes/Plates/OrderBook.h

@@ -39,6 +39,7 @@ $sources = @(
     (Join-Path $classes 'Gameplay\PickupSelfCheck.cpp'),
     (Join-Path $classes 'Plates\PlateSystem.cpp'),
     (Join-Path $classes 'Gameplay\FryingPan.cpp'),
+    (Join-Path $classes 'Gameplay\GrillStation.cpp'),
     (Join-Path $classes 'Gameplay\TrashBin.cpp'),
     (Join-Path $classes 'Gameplay\FriedEggDish.cpp'),
     (Join-Path $classes 'Gameplay\PlatingStation.cpp'),

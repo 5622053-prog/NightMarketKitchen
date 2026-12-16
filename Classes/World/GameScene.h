@@ -10,6 +10,8 @@
 #include "Gameplay/PlatingStation.h"
 #include "Gameplay/TrashBin.h"
 #include "Gameplay/WokStation.h"
+#include "Gameplay/PepperBox.h"
+#include "Gameplay/MushroomBox.h"
 #include "Plates/PlateSystem.h" // C 的餐盘状态与盘号
 #include "Plates/OrderBook.h" // C 的订单簿：负责订单核对、消单和总分
 #include "World/KitchenLayout.h"
@@ -175,8 +177,10 @@ private:
     nmk::CuttingBoard board_;
     cocos2d::Sprite3D* boardFood_ = nullptr;
     nmk::EggCrate eggCrate_;
+    nmk::PepperBox pepperBox_;
+    nmk::MushroomBox mushroomBox_;
     std::vector<nmk::EmptyTable> emptyTables_;
-    std::array<nmk::WokStation, 2> woks_{};
+    std::array<nmk::WokStation, 2> woks_{}; // 第二关通过 SetGrillMode 作为双烤位使用
     nmk::PlatingStation platingStation_;
     nmk::TrashBin trashBin_;
 

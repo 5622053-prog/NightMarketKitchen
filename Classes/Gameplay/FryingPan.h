@@ -1,12 +1,19 @@
 #pragma once
 #include "Gameplay/FoodSlot.h"
+#include "Gameplay/GrillStation.h"
 
 namespace nmk
 {
 // 最多同时加工三份食材的锅 锅内内容统一用 Piece 的 1 到 3 件表示
+// 第二关通过 SetGrillMode 切换为炭烤位：只收青椒/香菇/牛肉，最多两件。
 class FryingPan
 {
 public:
+    // 切换炒锅/炭烤位模式。切换时清空内容，避免跨关残留。
+    void SetGrillMode(bool enabled);
+
+    // 当前是否为炭烤位模式
+    bool IsGrillMode() const;
     // 判断锅内是否没有食材
     bool IsEmpty() const;
 
@@ -41,6 +48,8 @@ public:
     void Clear();
 
 private:
-    FoodSlot _slot; // 锅内食材槽位 Piece 的 1 到 3 件
+    FoodSlot _slot; // 炒锅食材槽位 Piece 的 1 到 3 件
+    bool _grillMode = false; // 第二关为 true，使用双件烤位规则
+    GrillStation _grill; // 炭烤位模式下实际使用的加工状态
 };
 }

@@ -71,21 +71,43 @@ bool ContainsIngredient(const Item& contents, IngredientId id)
 }
 }
 
+// 切换炒锅/炭烤位模式。切换时清空内容，避免跨关残留。
+void FryingPan::SetGrillMode(bool enabled)
+{
+    if (_grillMode == enabled)
+    {
+        return;
+    }
+    _grillMode = enabled;
+    _slot.Clear();
+    _grill.Clear();
+}
+
+// 当前是否为炭烤位模式
+bool FryingPan::IsGrillMode() const
+{
+    return _grillMode;
+}
+
 // 判断锅内是否没有食材
 bool FryingPan::IsEmpty() const
 {
-    return _slot.IsEmpty();
+    return _grillMode ? _grill.IsEmpty() : _slot.IsEmpty();
 }
 
 // 返回锅内食材 空锅返回 nullptr 只读
 const Item* FryingPan::Peek() const
 {
-    return _slot.Peek();
+    return _grillMode ? _grill.Peek() : _slot.Peek();
 }
 
 // 返回锅内食材件数 空锅返回 0
 int FryingPan::Count() const
 {
+    if (_grillMode)
+    {
+        return _grill.Count();
+    }
     const Item* item = Peek();
     return item == nullptr ? 0 : item->count;
 }
@@ -93,6 +115,10 @@ int FryingPan::Count() const
 // 返回整锅最慢一份食材的生到熟进度 空锅返回 0
 float FryingPan::CookProgress() const
 {
+    if (_grillMode)
+    {
+        return _grill.CookProgress();
+    }
     const int count = Count();
     if (count == 0)
     {
@@ -110,6 +136,10 @@ float FryingPan::CookProgress() const
 // 返回第 index 份食材的生到熟进度 越界返回 0
 float FryingPan::CookProgress(int index) const
 {
+    if (_grillMode)
+    {
+        return _grill.CookProgress(index);
+    }
     const Item* item = Peek();
     if (item == nullptr || index < 0 || index >= item->count)
     {
@@ -129,6 +159,10 @@ float FryingPan::CookProgress(int index) const
 // 判断锅内每一份食材是否都已熟且未焦
 bool FryingPan::AllCooked() const
 {
+    if (_grillMode)
+    {
+        return _grill.AllCooked();
+    }
     const Item* item = Peek();
     if (item == nullptr || item->count == 0)
     {
@@ -147,6 +181,10 @@ bool FryingPan::AllCooked() const
 // 判断锅内是否有烧焦食材
 bool FryingPan::HasBurnt() const
 {
+    if (_grillMode)
+    {
+        return _grill.HasBurnt();
+    }
     const Item* item = Peek();
     if (item == nullptr)
     {
@@ -165,6 +203,10 @@ bool FryingPan::HasBurnt() const
 // 追加一件或一组食材 未完成组合可带熟料回锅 失败时不改变双方物品
 FoodResult FryingPan::Put(const Item& item)
 {
+    if (_grillMode)
+    {
+        return _grill.Put(item);
+    }
     if (item.IsEmpty())
     {
         return FoodResult::NoItemToPut;
@@ -252,6 +294,11 @@ FoodResult FryingPan::Put(const Item& item)
 // 按 dt 秒推进锅内每一份食材的受热状态
 void FryingPan::Update(float dt)
 {
+    if (_grillMode)
+    {
+        _grill.Update(dt);
+        return;
+    }
     Item* item = _slot.Peek();
     if (item == nullptr)
     {
@@ -266,6 +313,10 @@ void FryingPan::Update(float dt)
 // 取出锅内全部食材到空手接收方 失败时不改变双方物品
 FoodResult FryingPan::Take(Item& receiver)
 {
+    if (_grillMode)
+    {
+        return _grill.Take(receiver);
+    }
     if (_slot.IsEmpty())
     {
         return FoodResult::SlotEmpty;
@@ -281,5 +332,6 @@ FoodResult FryingPan::Take(Item& receiver)
 void FryingPan::Clear()
 {
     _slot.Clear();
+    _grill.Clear();
 }
 }

@@ -608,6 +608,8 @@ void GameScene::resetScene()
     tablePlateIds_.assign(6, nmk::kInvalidPlateId);
     for (auto& wok : woks_)
     {
+        // B 的接入点：第二关复用两个加热位对象，切换为双件炭烤规则。
+        wok.SetGrillMode(level_ == nmk::LevelId::Grill);
         wok.Clear();
     }
     board_.Clear();
@@ -865,11 +867,13 @@ void GameScene::takeIngredient(nmk::StationKind kind)
     if (kind == nmk::StationKind::EggCrate) result = eggCrate_.Take(heldFood_);
     if (kind == nmk::StationKind::RiceBin) result = riceBin_.Take(heldFood_);
     if (kind == nmk::StationKind::BeefBox) result = beefBox_.Take(heldFood_);
-    if (kind == nmk::StationKind::PepperBin || kind == nmk::StationKind::MushroomBin)
+    if (kind == nmk::StationKind::PepperBin)
     {
-        heldFood_ = nmk::MakePiece(kind == nmk::StationKind::PepperBin
-            ? nmk::IngredientId::Pepper : nmk::IngredientId::Mushroom);
-        result = nmk::FoodResult::Ok;
+        result = pepperBox_.Take(heldFood_);
+    }
+    if (kind == nmk::StationKind::MushroomBin)
+    {
+        result = mushroomBox_.Take(heldFood_);
     }
     if (result == nmk::FoodResult::Ok)
     {
@@ -945,12 +949,15 @@ void GameScene::interactWithWok(int wokIndex)
         else if (result == nmk::FoodResult::DuplicateIngredient)
             feedbackText_ = wokName + "里已有这种食材，每种只放一份。";
         else if (result == nmk::FoodResult::WokFull)
-            feedbackText_ = wokName + "已满，最多放三份食材。";
+            feedbackText_ = wokName + (level_ == nmk::LevelId::Grill
+                ? "已满，最多放两份食材。" : "已满，最多放三份食材。");
         else if (wok.HasBurnt())
             feedbackText_ = wokName + "里有焦料，先取出丢掉。";
         else if (heldFood_.parts[0].id == nmk::IngredientId::Beef &&
                  heldFood_.parts[0].cut == nmk::CutState::Whole)
-            feedbackText_ = "整块牛肉不能下锅，先到砧板切丁。";
+            feedbackText_ = level_ == nmk::LevelId::Grill
+                ? "整块牛肉不能上烤位，先到砧板切好。"
+                : "整块牛肉不能下锅，先到砧板切丁。";
         else if (heldFood_.parts[0].id == nmk::IngredientId::Mushroom &&
                  heldFood_.parts[0].cut == nmk::CutState::Whole)
             feedbackText_ = "整朵香菇不能烤，先到砧板切好。";

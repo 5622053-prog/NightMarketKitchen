@@ -83,9 +83,12 @@ void PlateSystem::update(float dt, bool washHeld) {
                 // 只有按住 F 才推进；松开或离开只暂停，进度保留。
                 if (washHeld && !reached(plate.washProgress, washDuration_)) {
                     plate.washProgress += step;
-                    if (plate.washProgress > washDuration_) {
+                    // === [本步新增：第五阶段] begin ===
+                    // 与取盘使用同一误差门槛，让 HUD 也能显示洗净。
+                    if (reached(plate.washProgress, washDuration_)) {
                         plate.washProgress = washDuration_;
                     }
+                    // === [本步新增：第五阶段] end ===
                 }
                 break;
 

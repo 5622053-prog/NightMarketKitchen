@@ -63,7 +63,10 @@ enum class DishId
     BeefEggFriedRice,
     GrilledPepper,
     PepperBeefSkewer,
-    MushroomBeefSkewer
+    MushroomBeefSkewer,
+    // === [本步新增：第五阶段] begin ===
+    GrilledMushroom     // 新增编号放末尾，保留原菜号。
+    // === [本步新增：第五阶段] end ===
 };
 
 // 交给盘子系统的食物编号 与 C 的 PlateSystem.h 一致

@@ -20,6 +20,12 @@ constexpr int kFriedRiceScore = 1;
 constexpr int kEggFriedRiceScore = 2;
 constexpr int kBeefFriedRiceScore = 3;
 constexpr int kBeefEggFriedRiceScore = 4;
+// === [本步新增：第五阶段] begin ===
+constexpr int kGrilledPepperScore = 1;
+constexpr int kGrilledMushroomScore = 2;
+constexpr int kPepperBeefScore = 3;
+constexpr int kMushroomBeefScore = 4;
+// === [本步新增：第五阶段] end ===
 
 // 按菜品返回分值；未知菜品返回 0
 int ScoreForDish(DishId dish);

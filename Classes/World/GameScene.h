@@ -60,6 +60,13 @@ private:
 
     // 场景构建与重开
     bool buildWorldVisuals(const cocos2d::Size& visibleSize);
+    // === [本步新增：第五阶段] begin ===
+    bool buildKitchenVisuals();
+    void startLevel(nmk::LevelId level);
+    nmk::LevelId level_ = nmk::LevelId::Rice;
+    bool inLevelMenu_ = true;
+    cocos2d::Node* kitchen_ = nullptr; // 只在切换地图时重建，角色和 HUD 复用
+    // === [本步新增：第五阶段] end ===
     void buildStationDecor(const nmk::StationCell& cell);
     bool buildHudVisuals(const cocos2d::Size& visibleSize);
     void resetScene();
@@ -80,9 +87,7 @@ private:
     void interactWithWok(int wokIndex);
     void interactWithPlateRack();
     void interactWithPlatingStation();
-    // === [本步新增：普通桌装盘] begin ===
     void plateHeldFood(nmk::PlateId plateId);
-    // === [本步新增：普通桌装盘] end ===
     void interactWithServingCounter(); // A 只接收操作与维护盘位置，交单和得分调用 C 的 OrderBook
     void interactWithDirtyReturn();
     void interactWithWashSink();
@@ -125,6 +130,9 @@ private:
 
     // 每个工位和每张票只创建一次文字节点，刷新时直接更新内容。
     cocos2d::Label* topHudLabel_ = nullptr;
+    // === [本步新增：第五阶段] begin ===
+    cocos2d::Label* levelLabel_ = nullptr;
+    // === [本步新增：第五阶段] end ===
     cocos2d::Label* clockLabel_ = nullptr;
     std::array<cocos2d::Label*, 3> ordersHud_{};
     std::array<cocos2d::Label*, 3> recipesHud_{};

@@ -178,11 +178,22 @@ bool RunRecipeSelfCheck() {
                   .result == RecipeResult::BeefNotCut,
           "case5 whole beef without cutting is refused");
 
-    // ---- 6. 阶段 4 之外的原料 ----
-    check(CheckRecipe(Mix({Cooked(IngredientId::Rice),
-                           Cooked(IngredientId::Pepper)}))
-                  .result == RecipeResult::UnknownIngredient,
-          "case6 pepper belongs to stage 5 and is refused here");
+    // === [本步新增：第五阶段] begin ===
+    // ---- 6. 炭烤菜和跨关原料误配 ----
+    const auto pepper = Cooked(IngredientId::Pepper);
+    const auto mushroom = Cooked(IngredientId::Mushroom, CutState::Cuted);
+    const auto beef = Cooked(IngredientId::Beef, CutState::Cuted);
+    check(MatchRecipe(Mix({pepper})) == DishId::GrilledPepper, "whole grilled pepper");
+    check(MatchRecipe(Mix({mushroom})) == DishId::GrilledMushroom, "chopped grilled mushroom");
+    check(MatchRecipe(Mix({beef, pepper})) == DishId::PepperBeefSkewer, "pepper and beef platter");
+    check(MatchRecipe(Mix({mushroom, beef})) == DishId::MushroomBeefSkewer, "mushroom and beef platter");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Mushroom)})).result == RecipeResult::MushroomNotCut,
+          "whole mushroom refused");
+    check(CheckRecipe(Mix({Cooked(IngredientId::Rice), pepper})).result == RecipeResult::NoMatchingDish,
+          "cross-level ingredients don't match a dish");
+    check(CheckRecipe(Mix({Cooked(static_cast<IngredientId>(999))})).result == RecipeResult::UnknownIngredient,
+          "unknown ingredient refused");
+    // === [本步新增：第五阶段] end ===
 
     // ---- 7. 米饭的切配状态不影响结果 ----
     check(CheckRecipe(Mix({Cooked(IngredientId::Rice, CutState::Cuted)})).dish ==

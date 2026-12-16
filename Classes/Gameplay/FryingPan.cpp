@@ -10,13 +10,17 @@ namespace
 {
 constexpr int kWokCapacity = 3;
 
-// 判断食材是不是第四阶段允许下锅的三种原料之一
+// === [本步新增：第五阶段] begin ===
+// 炒锅和炭烤位共用火候规则，食材来源由关卡地图限制。
 bool IsSupportedIngredient(IngredientId id)
 {
     return id == IngredientId::Rice ||
         id == IngredientId::Egg ||
-        id == IngredientId::Beef;
+        id == IngredientId::Beef ||
+        id == IngredientId::Pepper ||
+        id == IngredientId::Mushroom;
 }
+// === [本步新增：第五阶段] end ===
 
 // 判断一件食材能否入锅 生料和未完成组合中的熟料都保留原受热记录
 bool CanEnterWok(const FoodPiece& piece, bool allowCookedInCombo)

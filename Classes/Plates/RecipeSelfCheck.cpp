@@ -1,5 +1,5 @@
 ﻿// Classes/Plates/RecipeSelfCheck.cpp
-// 阶段 4 自检：五菜精确匹配、缺料/错料/焦料拒绝、加入顺序不敏感。
+// 两关菜谱自检：精准匹配、加工限制、原料顺序和分值。
 //
 // 依据：最终要求/夜市游戏_第四阶段三天工作方针.pdf 第 2 页
 //   C：新建 RecipeBook，五菜精确匹配，缺料/错料/焦料拒绝，加入顺序不敏感。
@@ -10,6 +10,7 @@
 #include <initializer_list>
 
 #include "RecipeBook.h"
+#include "ScoreRules.h"
 
 namespace nmk {
 namespace {
@@ -178,7 +179,6 @@ bool RunRecipeSelfCheck() {
                   .result == RecipeResult::BeefNotCut,
           "case5 whole beef without cutting is refused");
 
-    // === [本步新增：第五阶段] begin ===
     // ---- 6. 炭烤菜和跨关原料误配 ----
     const auto pepper = Cooked(IngredientId::Pepper);
     const auto mushroom = Cooked(IngredientId::Mushroom, CutState::Cuted);
@@ -193,7 +193,37 @@ bool RunRecipeSelfCheck() {
           "cross-level ingredients don't match a dish");
     check(CheckRecipe(Mix({Cooked(static_cast<IngredientId>(999))})).result == RecipeResult::UnknownIngredient,
           "unknown ingredient refused");
-    // === [本步新增：第五阶段] end ===
+
+    // === [本步新增：第二关配方补测] begin ===
+    // 选自 C 的 PR #16。菜单隔离继续用场景回归验证。
+    const auto wholeBeef = Cooked(IngredientId::Beef);
+    check(MatchRecipe(Mix({beef, mushroom})) == DishId::MushroomBeefSkewer,
+          "platter ingredients are order-insensitive");
+    check(CheckRecipe(Mix({pepper, wholeBeef})).result == RecipeResult::BeefNotCut,
+          "whole beef in pepper platter is refused");
+    check(CheckRecipe(Mix({mushroom, wholeBeef})).result == RecipeResult::BeefNotCut,
+          "whole beef in mushroom platter is refused");
+    check(CheckRecipe(Mix({mushroom, mushroom})).result == RecipeResult::ExtraIngredient,
+          "two mushrooms are refused as extra");
+    check(CheckRecipe(Mix({pepper, mushroom})).result == RecipeResult::NoMatchingDish,
+          "pepper plus mushroom alone has no recipe");
+
+    Item dishPlatter = Mix({pepper, beef});
+    dishPlatter.kind = Item::Kind::Dish;
+    dishPlatter.dish = DishId::PepperBeefSkewer;
+    const RecipeMatch platter = CheckRecipe(dishPlatter);
+    check(platter.result == RecipeResult::Ok && platter.dish == DishId::PepperBeefSkewer,
+          "labelled pepper beef dish matches its parts");
+
+    check(ScoreForDish(DishId::GrilledPepper) == kGrilledPepperScore,
+          "grilled pepper uses the configured score");
+    check(ScoreForDish(DishId::GrilledMushroom) == kGrilledMushroomScore,
+          "grilled mushroom uses the configured score");
+    check(ScoreForDish(DishId::PepperBeefSkewer) == kPepperBeefScore,
+          "pepper beef platter uses the configured score");
+    check(ScoreForDish(DishId::MushroomBeefSkewer) == kMushroomBeefScore,
+          "mushroom beef platter uses the configured score");
+    // === [本步新增：第二关配方补测] end ===
 
     // ---- 7. 米饭的切配状态不影响结果 ----
     check(CheckRecipe(Mix({Cooked(IngredientId::Rice, CutState::Cuted)})).dish ==

@@ -20,8 +20,24 @@ $build=Join-Path $projectRoot ('build\'+$Configuration)
 New-Item -ItemType Directory -Force -Path $build | Out-Null
 $engineCmake=[IO.Path]::GetFullPath($EngineRoot).Replace('\','/')
 $pythonCmake=$pythonExe.Replace('\','/')
+# === [本步新增：编译器升级后重新配置] begin ===
+$freshOption = ''
+$cache = Join-Path $build 'CMakeCache.txt'
+if (Test-Path -LiteralPath $cache) {
+    $compilerEntry = Select-String -LiteralPath $cache -Pattern '^CMAKE_CXX_COMPILER:FILEPATH=(.+)$' |
+        Select-Object -First 1
+    if ($compilerEntry) {
+        $cachedCompiler = $compilerEntry.Matches[0].Groups[1].Value
+        if ([IO.Path]::IsPathRooted($cachedCompiler) -and
+            -not (Test-Path -LiteralPath $cachedCompiler -PathType Leaf)) {
+            Write-Host "CMake cached compiler is missing, configuring $Configuration again."
+            $freshOption = ' --fresh'
+        }
+    }
+}
+# === [本步新增：编译器升级后重新配置] end ===
 $runner=Join-Path $build 'build-local.cmd'
-$lines=@('@echo off','set VSLANG=1033',('call "{0}" -arch=x86 -host_arch=x64 >nul' -f $dev),'if errorlevel 1 exit /b %errorlevel%',('"{0}" -S "{1}" -B "{2}" -G Ninja "-DCMAKE_MAKE_PROGRAM={3}" "-DCOCOS2DX_ROOT_PATH={4}" "-DPYTHON_COMMAND={6}" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE={5} -DBUILD_EDITOR_COCOSTUDIO=OFF -DBUILD_EXTENSIONS=OFF' -f $cmake,$projectRoot,$build,$ninja,$engineCmake,$Configuration,$pythonCmake),'if errorlevel 1 exit /b %errorlevel%',('"{0}" --build "{1}" --parallel 4' -f $cmake,$build),'exit /b %errorlevel%')
+$lines=@('@echo off','set VSLANG=1033',('call "{0}" -arch=x86 -host_arch=x64 >nul' -f $dev),'if errorlevel 1 exit /b %errorlevel%',('"{0}"{7} -S "{1}" -B "{2}" -G Ninja "-DCMAKE_MAKE_PROGRAM={3}" "-DCOCOS2DX_ROOT_PATH={4}" "-DPYTHON_COMMAND={6}" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE={5} -DBUILD_EDITOR_COCOSTUDIO=OFF -DBUILD_EXTENSIONS=OFF' -f $cmake,$projectRoot,$build,$ninja,$engineCmake,$Configuration,$pythonCmake,$freshOption),'if errorlevel 1 exit /b %errorlevel%',('"{0}" --build "{1}" --parallel 4' -f $cmake,$build),'exit /b %errorlevel%')
 [IO.File]::WriteAllLines($runner,$lines,[Text.Encoding]::Default)
 & $env:ComSpec /d /c $runner
 if ($LASTEXITCODE -ne 0) { throw 'Build failed. Read the first error above; do not launch an old executable.' }

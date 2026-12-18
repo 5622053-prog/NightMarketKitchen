@@ -72,16 +72,22 @@ bool AppDelegate::applicationDidFinishLaunching() {
     auto director = Director::getInstance();
     auto glview = director->getOpenGLView();
     if(!glview) {
+        // === [本步新增：第六阶段操作提示] begin ===
+        const char* const title = "Night Market Kitchen";
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
-        glview = GLViewImpl::createWithRect("HelloCpp", cocos2d::Rect(0, 0, designResolutionSize.width, designResolutionSize.height));
+        glview = GLViewImpl::createWithRect(title, cocos2d::Rect(0, 0, designResolutionSize.width, designResolutionSize.height));
 #else
-        glview = GLViewImpl::create("HelloCpp");
+        glview = GLViewImpl::create(title);
 #endif
+        if (!glview) return false;
+        // === [本步新增：第六阶段操作提示] end ===
         director->setOpenGLView(glview);
     }
 
-    // turn on display FPS
-    director->setDisplayStats(true);
+    // === [本步新增：第六阶段操作提示] begin ===
+    // 保持底栏按键清晰；调试时可由开发者单独打开统计。
+    director->setDisplayStats(false);
+    // === [本步新增：第六阶段操作提示] end ===
 
     // set FPS. the default value is 1.0/60 if you don't call this
     director->setAnimationInterval(1.0f / 60);
@@ -109,6 +115,9 @@ bool AppDelegate::applicationDidFinishLaunching() {
 
     // create a scene. it's an autorelease object
     auto scene = GameScene::create();
+    // === [本步新增：第六阶段操作提示] begin ===
+    if (!scene) return false;
+    // === [本步新增：第六阶段操作提示] end ===
 
     // run
     director->runWithScene(scene);

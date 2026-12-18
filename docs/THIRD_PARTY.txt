@@ -1,10 +1,12 @@
 Official starter source: cocos2d/cocos2d-x, tag cocos2d-x-4.0,
 templates/cpp-template-default. License: MIT, retained in source headers.
-Unmodified startup source is isolated under third_party/cocos-template.
+The starter startup source and retained license headers are in third_party/cocos-template.
+AppDelegate.cpp adapts the window title, visible area, scene start, and HUD debug settings.
 Initial Resources are official demo assets; replace them for the final game.
 Root CMakeLists.txt is adapted from the official template for external SDK use.
 Engine and third-party libraries live outside this repository.
-Team gameplay source will be placed in Classes; this starter is not a finished game.
+Team gameplay source is in Classes. The starter demo images and bundled demo fonts are not needed by the Windows game.
+The release package uses the Windows Microsoft YaHei system font and does not bundle it.
 
 Additional Stage 3 3D placeholder models:
 - Resources/stall/block.c3t

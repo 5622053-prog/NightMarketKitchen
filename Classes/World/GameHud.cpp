@@ -24,12 +24,10 @@ const char* Directions(nmk::DishId id)
     case DishId::EggFriedRice: return "米饭和鸡蛋同炒";
     case DishId::BeefFriedRice: return "牛肉切丁，和米饭同炒";
     case DishId::BeefEggFriedRice: return "牛肉切丁，和饭、蛋同炒";
-    // === [本步新增：第五阶段] begin ===
     case DishId::GrilledPepper: return "青椒直接烤熟";
     case DishId::GrilledMushroom: return "香菇切好再烤";
     case DishId::PepperBeefSkewer: return "牛肉切好，与青椒同烤";
     case DishId::MushroomBeefSkewer: return "牛肉、香菇都切好再同烤";
-    // === [本步新增：第五阶段] end ===
     default: return "";
     }
 }
@@ -145,12 +143,10 @@ void GameScene::refreshProgressBars()
     {
         const auto& wok = woks_[i];
         const auto* food = wok.Peek();
-        // === [本步新增：第五阶段] begin ===
         const char* heating = level_ == nmk::LevelId::Grill ? "烤制" : "炒制";
         const char* state = wok.IsEmpty() ? "空" : wok.HasBurnt() ? "焦" :
                             wok.AllCooked() ? "全熟" : heating;
         wokBarLabels_[i]->setString(std::to_string(i+1) + nmk::HeaterSuffix(level_) + "  " + state);
-        // === [本步新增：第五阶段] end ===
         for (int j = 0; j < 3; ++j)
         {
             auto* label = partsHud_[3*i+j];
@@ -187,14 +183,16 @@ void GameScene::refreshProgressBars()
     resultTitle_->setVisible(cover);
     resultText_->setVisible(cover);
     if (!cover) return;
-    // === [本步新增：第五阶段] begin ===
     if (inLevelMenu_)
     {
         resultTitle_->setString("夜市厨房 · 选择关卡");
-        resultText_->setString("1  街口炒饭摊      2  巷尾炭烤摊\n\n按数字键开局");
+        // === [本步新增：第六阶段操作提示] begin ===
+        resultText_->setString("1  街口炒饭摊      2  巷尾炭烤摊\n\n"
+                               "WASD 移动   E 取放 / 交单   长按 F 切 / 洗\n"
+                               "P 暂停   R 重开   暂停后 M 返回");
+        // === [本步新增：第六阶段操作提示] end ===
         return;
     }
-    // === [本步新增：第五阶段] end ===
     if (round_.finished())
     {
         const int score = orderBook_.score();

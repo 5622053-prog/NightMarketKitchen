@@ -49,6 +49,20 @@ cocos2d::Sprite3D* CreateShape(cocos2d::Node* parent,
 
 using nmk::DishName;
 using nmk::PieceName;
+// === [本步新增：第六阶段操作提示] begin ===
+
+bool HasBurntIngredient(const nmk::Item& food)
+{
+    return std::any_of(food.parts, food.parts + food.count,
+        [](const nmk::FoodPiece& part) { return part.cook == nmk::CookState::Burnt; });
+}
+
+// 只有能实际装盘的东西显示操作提示。装盘本身仍由统一交互处理。
+bool IsPlateable(const nmk::Item& food)
+{
+    return HasBurntIngredient(food) || nmk::CheckRecipe(food).result == nmk::RecipeResult::Ok;
+}
+// === [本步新增：第六阶段操作提示] end ===
 std::string DescribeFoodItem(const nmk::Item& item)
 {
     if (item.kind == nmk::Item::Kind::Dish) return DishName(item.dish);
@@ -95,14 +109,12 @@ std::string DescribePlate(nmk::PlateId id, const nmk::PlateSystem& plates)
     {
     case nmk::PlateState::Free:
         return "净盘 " + suffix;
-    // === [本步新增：持盘取菜和焦食装盘] begin ===
     case nmk::PlateState::Loaded:
     {
         const auto tag = plates.item(id, 0);
         return std::string(nmk::TagCook(tag) == nmk::CookState::Burnt
             ? "焦食" : DishName(nmk::TagDish(tag))) + " " + suffix;
     }
-    // === [本步新增：持盘取菜和焦食装盘] end ===
     case nmk::PlateState::AwaitingReturn:
         return "待回收 " + suffix;
     case nmk::PlateState::Dirty:
@@ -130,7 +142,6 @@ bool ShowDish(nmk::PlateId id, const nmk::PlateSystem& plates,
 {
     if (!plates.isValidId(id) || plates.state(id) != nmk::PlateState::Loaded)
         return false;
-    // === [本步新增：持盘取菜和焦食装盘] begin ===
     const auto tag = plates.item(id, 0);
     if (nmk::TagCook(tag) == nmk::CookState::Burnt)
     {
@@ -139,7 +150,6 @@ bool ShowDish(nmk::PlateId id, const nmk::PlateSystem& plates,
         return true;
     }
     const auto dish = nmk::TagDish(tag);
-    // === [本步新增：持盘取菜和焦食装盘] end ===
     const bool pepper = dish == nmk::DishId::GrilledPepper || dish == nmk::DishId::PepperBeefSkewer;
     const bool mushroom = dish == nmk::DishId::GrilledMushroom || dish == nmk::DishId::MushroomBeefSkewer;
     if (pepper || mushroom)
@@ -921,7 +931,6 @@ void GameScene::interactWithWok(int wokIndex)
     nmk::WokStation& wok = woks_[wokIndex];
     const std::string wokName = std::to_string(wokIndex + 1) + nmk::HeaterSuffix(level_);
 
-    // === [本步新增：持盘取菜和焦食装盘] begin ===
     if (handKind_ == HandKind::Plate)
     {
         const auto* food = wok.Peek();
@@ -931,7 +940,6 @@ void GameScene::interactWithWok(int wokIndex)
             wok.Clear(); // 成功后才移走源食材，盘子仍在手中。
         return;
     }
-    // === [本步新增：持盘取菜和焦食装盘] end ===
 
     if (handKind_ == HandKind::Food)
     {
@@ -1024,7 +1032,6 @@ void GameScene::interactWithPlateRack()
     }
 }
 
-// === [本步新增：持盘取菜和焦食装盘] begin ===
 bool GameScene::tryPlateFood(nmk::PlateId plateId, const nmk::Item& food)
 {
     if (!plateSystem_.isValidId(plateId))
@@ -1042,9 +1049,9 @@ bool GameScene::tryPlateFood(nmk::PlateId plateId, const nmk::Item& food)
     }
 
     // 一份食材里有焦料，整份标为焦食，不会匹配任何有效订单。
-    const bool burnt = std::any_of(food.parts, food.parts + food.count,
-        [](const nmk::FoodPiece& part) { return part.cook == nmk::CookState::Burnt; });
-    if (burnt)
+    // === [本步新增：第六阶段操作提示] begin ===
+    if (HasBurntIngredient(food))
+    // === [本步新增：第六阶段操作提示] end ===
     {
         const auto tag = nmk::MakeTag(nmk::DishId::BurntFood, nmk::CookState::Burnt);
         if (plateSystem_.tryPlate(plateId, tag) != nmk::PlateResult::Ok)
@@ -1087,7 +1094,6 @@ void GameScene::plateHeldFood(nmk::PlateId plateId)
         handKind_ = HandKind::None;
     }
 }
-// === [本步新增：持盘取菜和焦食装盘] end ===
 
 void GameScene::interactWithPlatingStation()
 {
@@ -1150,10 +1156,8 @@ void GameScene::interactWithServingCounter()
         feedbackText_ = "出餐成功  +" + std::to_string(orderBook_.score() - oldScore) +
                         " 分，餐盘将在 3 秒后回收。";
     }
-    // === [本步新增：持盘取菜和焦食装盘] begin ===
     else if (nmk::TagCook(plateSystem_.item(heldPlateId_, 0)) == nmk::CookState::Burnt)
         feedbackText_ = "焦食不能交单，未得分。请到垃圾桶倒掉。";
-    // === [本步新增：持盘取菜和焦食装盘] end ===
     else if (result == nmk::OrderResult::PlateNotLoaded)
         feedbackText_ = "这只盘子没有装菜。";
     else
@@ -1296,14 +1300,12 @@ void GameScene::interactWithEmptyTable(int tableIndex)
 
     if (handKind_ == HandKind::Plate)
     {
-        // === [本步新增：持盘取菜和焦食装盘] begin ===
         if (const auto* food = table.Peek())
         {
             if (tryPlateFood(heldPlateId_, *food))
                 table.Clear();
             return;
         }
-        // === [本步新增：持盘取菜和焦食装盘] end ===
         if (tablePlateId != nmk::kInvalidPlateId)
         {
             feedbackText_ = tableName + "已有物品，先腾空桌面。";
@@ -1581,6 +1583,10 @@ void GameScene::refreshVisuals()
             handStr = "手持   " + DescribePlate(heldPlateId_, plateSystem_);
         }
 
+        // === [本步新增：第六阶段操作提示] begin ===
+        const bool holdingCleanPlate = handKind_ == HandKind::Plate &&
+            plateSystem_.state(heldPlateId_) == nmk::PlateState::Free;
+        // === [本步新增：第六阶段操作提示] end ===
         std::string targetStr = "附近无工位";
         if (hasTarget)
         {
@@ -1591,18 +1597,22 @@ void GameScene::refreshVisuals()
                 targetStr += " #" + std::to_string(target.subIndex + 1);
                 if (!emptyTables_[target.subIndex].IsEmpty())
                 {
-                    targetStr += " [" + DescribeFoodItem(*emptyTables_[target.subIndex].Peek()) + "]";
-                    // === [本步新增：持盘取菜和焦食装盘] begin ===
-                    if (handKind_ == HandKind::Plate && plateSystem_.state(heldPlateId_) == nmk::PlateState::Free)
+                    // === [本步新增：第六阶段操作提示] begin ===
+                    const auto& food = *emptyTables_[target.subIndex].Peek();
+                    targetStr += " [" + DescribeFoodItem(food) + "]";
+                    if (holdingCleanPlate && IsPlateable(food))
                         targetStr += "  E 装盘";
-                    // === [本步新增：持盘取菜和焦食装盘] end ===
+                    // === [本步新增：第六阶段操作提示] end ===
                 }
                 else if (tablePlateIds_[target.subIndex] != nmk::kInvalidPlateId)
                 {
                     targetStr += " [" + DescribePlate(tablePlateIds_[target.subIndex], plateSystem_) + "]";
                     if (handKind_ == HandKind::Food &&
-                        plateSystem_.state(tablePlateIds_[target.subIndex]) == nmk::PlateState::Free)
+                        // === [本步新增：第六阶段操作提示] begin ===
+                        plateSystem_.state(tablePlateIds_[target.subIndex]) == nmk::PlateState::Free &&
+                        IsPlateable(heldFood_))
                         targetStr += "  E 装盘";
+                        // === [本步新增：第六阶段操作提示] end ===
                 }
                 else
                 {
@@ -1626,12 +1636,22 @@ void GameScene::refreshVisuals()
                     targetStr += PieceName(p->parts[j]);
                 }
                 targetStr += "]";
+                // === [本步新增：第六阶段操作提示] begin ===
+                if (p != nullptr && holdingCleanPlate && IsPlateable(*p))
+                    targetStr += "  E 装盘";
+                // === [本步新增：第六阶段操作提示] end ===
             }
             else if (target.kind == nmk::StationKind::PlatingStation)
             {
                 targetStr += platingStation_.HasPlate()
                                  ? (" [" + DescribePlate(platingStation_.PlateOnStation(), plateSystem_) + "]")
                                  : " [空]";
+                // === [本步新增：第六阶段操作提示] begin ===
+                if (handKind_ == HandKind::Food && platingStation_.HasPlate() &&
+                    plateSystem_.state(platingStation_.PlateOnStation()) == nmk::PlateState::Free &&
+                    IsPlateable(heldFood_))
+                    targetStr += "  E 装盘";
+                // === [本步新增：第六阶段操作提示] end ===
             }
             else if (target.kind == nmk::StationKind::DirtyReturn)
             {

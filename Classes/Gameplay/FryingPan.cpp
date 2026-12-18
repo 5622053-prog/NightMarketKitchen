@@ -8,8 +8,6 @@ namespace nmk
 {
 namespace
 {
-constexpr int kWokCapacity = 3;
-
 // === [本步新增：第五阶段] begin ===
 // 炒锅和炭烤位共用火候规则，食材来源由关卡地图限制。
 bool IsSupportedIngredient(IngredientId id)
@@ -75,6 +73,16 @@ bool ContainsIngredient(const Item& contents, IngredientId id)
 bool FryingPan::IsEmpty() const
 {
     return _slot.IsEmpty();
+}
+
+void FryingPan::SetMaxItems(int maxItems)
+{
+    _maxItems = maxItems < 1 ? 1 : (maxItems > 3 ? 3 : maxItems);
+}
+
+int FryingPan::MaxItems() const
+{
+    return _maxItems;
 }
 
 // 返回锅内食材 空锅返回 nullptr 只读
@@ -171,7 +179,7 @@ FoodResult FryingPan::Put(const Item& item)
     }
     if (item.kind != Item::Kind::Piece ||
         item.count < 1 ||
-        item.count > kWokCapacity)
+        item.count > _maxItems)
     {
         return FoodResult::InvalidFood;
     }
@@ -216,7 +224,7 @@ FoodResult FryingPan::Put(const Item& item)
     {
         return FoodResult::InvalidFood;
     }
-    if (contents->count + item.count > kWokCapacity)
+    if (contents->count + item.count > _maxItems)
     {
         return FoodResult::WokFull;
     }

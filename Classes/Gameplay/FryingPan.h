@@ -3,12 +3,18 @@
 
 namespace nmk
 {
-// 最多同时加工三份食材的锅 锅内内容统一用 Piece 的 1 到 3 件表示
+// 默认最多同时加工三份食材的锅 锅内内容统一用 Piece 的 1 到 3 件表示
 class FryingPan
 {
 public:
     // 判断锅内是否没有食材
     bool IsEmpty() const;
+
+    // 设置本工位容量 默认三份 烤位设两份 超出范围时按 1 到 3 夹紧
+    void SetMaxItems(int maxItems);
+
+    // 返回本工位容量
+    int MaxItems() const;
 
     // 返回锅内食材 空锅返回 nullptr 只读
     const Item* Peek() const;
@@ -42,5 +48,6 @@ public:
 
 private:
     FoodSlot _slot; // 锅内食材槽位 Piece 的 1 到 3 件
+    int _maxItems = 3; // 炒锅三份 烤位两份
 };
 }

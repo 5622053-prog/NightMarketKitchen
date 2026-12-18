@@ -82,6 +82,7 @@ list(APPEND GAME_SOURCE
      Classes/Gameplay/CuttingBoard.cpp
      Classes/Gameplay/DishRules.cpp
      Classes/Gameplay/Stage4SelfCheck.cpp
+     Classes/Gameplay/Stage6SelfCheck.cpp
      Classes/Plates/PlateSystem.cpp
      Classes/Plates/PlateSelfCheck.cpp
      Classes/Plates/OrderBook.cpp
@@ -115,6 +116,7 @@ list(APPEND GAME_HEADER
      Classes/Gameplay/CuttingBoard.h
      Classes/Gameplay/DishRules.h
      Classes/Gameplay/Stage4SelfCheck.h
+     Classes/Gameplay/Stage6SelfCheck.h
      Classes/Plates/PlateSystem.h
      Classes/Plates/PlateSelfCheck.h
      Classes/Plates/OrderBook.h

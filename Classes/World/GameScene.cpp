@@ -2,6 +2,7 @@
 #include "World/KitchenText.h"
 
 #include "Gameplay/Stage4SelfCheck.h"
+#include "Gameplay/Stage6SelfCheck.h"
 #include "Plates/RecipeSelfCheck.h"
 #include "Plates/RecipeBook.h"
 #include "Plates/ScoreRules.h"
@@ -187,12 +188,13 @@ bool GameScene::init()
     const bool ordersOk = nmk::RunOrderSelfCheck(); // 调用 C 的订单模块自检；返回 true 表示全部检查通过
     // 在临时对象上验证五菜、配方与订单，避免自检改变真实游戏。
     const bool stoveOk = nmk::RunStage4SelfCheck();
+    const bool stage6Ok = nmk::RunStage6SelfCheck();
     const bool recipeOk = nmk::RunRecipeSelfCheck();
     const bool timedOk = nmk::RunStage4OrderSelfCheck();
     const bool ok = foodOk && platesOk && pickupOk && cookingOk && ordersOk &&
-                    stoveOk && recipeOk && timedOk;
+                    stoveOk && stage6Ok && recipeOk && timedOk;
     selfCheckSummary_ = ok ? "" : "Self-check failed";
-    CCLOG("Stage 4 checks: %s", ok ? "PASS" : "FAIL");
+    CCLOG("Stage 6 checks: %s", ok ? "PASS" : "FAIL");
 
     // 2. 初始化地图数据与 3D / 2D 视图层
     stations_ = nmk::BuildStations(level_);
@@ -618,6 +620,7 @@ void GameScene::resetScene()
     tablePlateIds_.assign(6, nmk::kInvalidPlateId);
     for (auto& wok : woks_)
     {
+        wok.SetMaxItems(level_ == nmk::LevelId::Grill ? 2 : 3);
         wok.Clear();
     }
     board_.Clear();
@@ -953,17 +956,20 @@ void GameScene::interactWithWok(int wokIndex)
         else if (result == nmk::FoodResult::DuplicateIngredient)
             feedbackText_ = wokName + "里已有这种食材，每种只放一份。";
         else if (result == nmk::FoodResult::WokFull)
-            feedbackText_ = wokName + "已满，最多放三份食材。";
+            feedbackText_ = wokName + (level_ == nmk::LevelId::Grill
+                ? "已满，最多放两份食材。" : "已满，最多放三份食材。");
         else if (wok.HasBurnt())
-            feedbackText_ = wokName + "里有焦料，先取出丢掉。";
+            feedbackText_ = wokName + "里有焦料，可持净盘取出，焦食不能交单。";
         else if (heldFood_.parts[0].id == nmk::IngredientId::Beef &&
                  heldFood_.parts[0].cut == nmk::CutState::Whole)
-            feedbackText_ = "整块牛肉不能下锅，先到砧板切丁。";
+            feedbackText_ = level_ == nmk::LevelId::Grill
+                ? "整块牛肉不能上烤位，先到砧板切丁。"
+                : "整块牛肉不能下锅，先到砧板切丁。";
         else if (heldFood_.parts[0].id == nmk::IngredientId::Mushroom &&
                  heldFood_.parts[0].cut == nmk::CutState::Whole)
             feedbackText_ = "整朵香菇不能烤，先到砧板切好。";
         else
-            feedbackText_ = "不能再次加热，熟食请装盘，焦料请丢弃。";
+            feedbackText_ = "不能再次加热，熟食请装盘，焦食请倒掉。";
         return;
     }
 

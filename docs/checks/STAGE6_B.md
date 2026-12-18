@@ -61,8 +61,12 @@ B 需要在本人电脑上打开同一个候选包，完成两关并补记提交
 - [ ] 第一关四只盘循环后，第五次取盘失败；第二关按该关卡盘数验证取盘上限；出餐、回收、洗盘可继续。
 - [ ] 暂停、重开、返回选关、结算画面正常；最终包解压后可运行。
 
+## 打包冒烟
+
+B 在提交 `f73b7ac` 上运行 `scripts/package-release.ps1`，生成 `NightMarketKitchen-Stage6-B-f73b7ac.zip`；解压后 `VERSION.txt` 的 Source commit 为 `f73b7ac`，`NightMarketKitchen.exe` 可启动并保持运行。完整两关试玩和正式发布包由 C 在最终候选上重新执行。
+
 ## 交接
 
 - B 的程序化自检、Debug/Release 构建已完成；B 本人两关实机试玩待补。
-- C 需把 B 的 28 项并入总验收，运行 `scripts/package-release.ps1` 并解压复测，更新 `docs/checks/STAGE6.md` 的组内试玩表。
+- C 需把 B 的 28 项并入总验收，生成正式 Release 包并解压复测，更新 `docs/checks/STAGE6.md` 的组内试玩表。
 - A 仍需按任务书完成第二关场景 polish、选关/走位演示，并核对最终版本。

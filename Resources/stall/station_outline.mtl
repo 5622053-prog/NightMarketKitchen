@@ -1,0 +1,9 @@
+newmtl outline
+Ka 0.200000 0.200000 0.200000
+Kd 0.968627 0.737255 0.443137
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd station_outline_outline.png
+

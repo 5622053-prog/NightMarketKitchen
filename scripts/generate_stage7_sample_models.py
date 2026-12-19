@@ -400,12 +400,175 @@ def make_chef() -> ObjBuilder:
     return b
 
 
-def make_plate() -> ObjBuilder:
-    b = ObjBuilder("plate_clean")
+def add_plate(b: ObjBuilder) -> None:
     b.material("plate", "#F7F3E6")
     b.material("rim", "#FFF0D7")
     b.cylinder("plate", (0.0, 0.01, 0.0), 0.20, 0.02, 16)
     b.ring("rim", (0.0, 0.025, 0.0), 0.17, 0.21, 0.03, 16)
+
+
+def make_plate() -> ObjBuilder:
+    b = ObjBuilder("plate_clean")
+    add_plate(b)
+    return b
+
+
+def make_dirty_plate() -> ObjBuilder:
+    b = ObjBuilder("plate_dirty")
+    add_plate(b)
+    b.material("stain", "#8C6A45")
+    b.material("stain_dark", "#5B4230")
+    b.ellipsoid("stain", (0.04, 0.045, 0.02), (0.075, 0.008, 0.055), 8, 4)
+    b.ellipsoid("stain_dark", (-0.06, 0.045, -0.04), (0.045, 0.008, 0.04), 8, 4)
+    b.box("stain", (0.02, 0.048, -0.07), (0.06, 0.012, 0.025))
+    return b
+
+
+def make_station_outline() -> ObjBuilder:
+    b = ObjBuilder("station_outline")
+    b.material("outline", "#F7BC71")
+    # Four thin bars around a 1x1 station; no solid cover.
+    b.box("outline", (0.0, 0.0, -0.48), (1.0, 0.025, 0.04))
+    b.box("outline", (0.0, 0.0, 0.48), (1.0, 0.025, 0.04))
+    b.box("outline", (-0.48, 0.0, 0.0), (0.04, 0.025, 0.92))
+    b.box("outline", (0.48, 0.0, 0.0), (0.04, 0.025, 0.92))
+    return b
+
+
+def make_rice(name: str, color: str, grain_color: str) -> ObjBuilder:
+    b = ObjBuilder(name)
+    b.material("rice", color)
+    b.material("grain", grain_color)
+    b.ellipsoid("rice", (0.0, 0.065, 0.0), (0.15, 0.065, 0.12), 8, 5)
+    grains = [
+        (0.0, 0.125, 0.0), (0.07, 0.115, 0.03), (-0.06, 0.115, 0.04),
+        (0.04, 0.12, -0.06), (-0.04, 0.12, -0.05), (0.0, 0.12, 0.07),
+    ]
+    for center in grains:
+        b.box("grain", center, (0.045, 0.016, 0.026))
+    return b
+
+
+def make_egg(name: str, state: str) -> ObjBuilder:
+    b = ObjBuilder(name)
+    if state == "raw":
+        b.material("shell", "#E8C69A")
+        b.material("shell_light", "#FFF0D7")
+        b.ellipsoid("shell", (0.0, 0.11, 0.0), (0.09, 0.13, 0.09), 8, 6)
+        b.ellipsoid("shell_light", (-0.025, 0.145, 0.045), (0.025, 0.035, 0.018), 6, 4)
+    else:
+        white = "#F7F3E6" if state == "cooked" else "#4A3B35"
+        yolk = "#FFC32D" if state == "cooked" else "#2A211D"
+        b.material("egg_white", white)
+        b.material("egg_yolk", yolk)
+        b.ellipsoid("egg_white", (0.0, 0.045, 0.0), (0.14, 0.028, 0.11), 8, 4)
+        b.ellipsoid("egg_white", (0.07, 0.04, -0.04), (0.07, 0.025, 0.06), 8, 4)
+        b.ellipsoid("egg_yolk", (0.02, 0.065, 0.02), (0.045, 0.022, 0.04), 8, 4)
+    return b
+
+
+def make_beef(name: str, state: str) -> ObjBuilder:
+    b = ObjBuilder(name)
+    if state == "whole":
+        b.material("beef", "#B94137")
+        b.material("fat", "#F0C9A8")
+        b.box("beef", (0.0, 0.045, 0.0), (0.30, 0.08, 0.21))
+        b.box("fat", (0.02, 0.088, 0.02), (0.16, 0.012, 0.035))
+        b.box("fat", (-0.04, 0.088, -0.045), (0.10, 0.012, 0.025))
+        return b
+    color = {"cut": "#B94137", "cooked": "#8A4A35", "burnt": "#332824"}[state]
+    b.material("beef", color)
+    pieces = [
+        (0.0, 0.035, 0.0), (0.085, 0.035, 0.04), (-0.075, 0.035, 0.035),
+        (0.03, 0.035, 0.09), (-0.02, 0.035, -0.085), (0.09, 0.035, -0.07),
+    ]
+    for center in pieces:
+        b.box("beef", center, (0.075, 0.065, 0.075))
+    return b
+
+
+def make_mushroom(name: str, state: str) -> ObjBuilder:
+    b = ObjBuilder(name)
+    if state == "whole":
+        b.material("cap", "#8B5A3C")
+        b.material("stem", "#F0D6AC")
+        b.ellipsoid("cap", (0.0, 0.15, 0.0), (0.15, 0.065, 0.13), 8, 5)
+        b.cylinder("stem", (0.0, 0.075, 0.0), 0.035, 0.12, 8)
+        return b
+    color = {"cut": "#8B5A3C", "cooked": "#6B4834", "burnt": "#332824"}[state]
+    b.material("cap", color)
+    b.material("stem", "#F0D6AC" if state == "cut" else "#A58B66")
+    pieces = [
+        (0.0, 0.035, 0.0), (0.09, 0.035, 0.04), (-0.08, 0.035, 0.035),
+        (0.03, 0.035, 0.09), (-0.02, 0.035, -0.08),
+    ]
+    for i, center in enumerate(pieces):
+        b.box("cap" if i < 3 else "stem", center, (0.085, 0.06, 0.075))
+    return b
+
+
+def add_dish_food(b: ObjBuilder, kind: str) -> None:
+    if kind == "fried_egg":
+        b.material("egg_white", "#F7F3E6")
+        b.material("egg_yolk", "#FFC32D")
+        b.ellipsoid("egg_white", (0.0, 0.07, 0.0), (0.14, 0.025, 0.12), 8, 4)
+        b.ellipsoid("egg_white", (0.06, 0.065, -0.04), (0.07, 0.02, 0.06), 8, 4)
+        b.ellipsoid("egg_yolk", (0.02, 0.09, 0.02), (0.045, 0.025, 0.04), 8, 4)
+        return
+    if kind == "burnt":
+        b.material("burnt", "#2E2522")
+        b.material("char", "#1E1816")
+        b.ellipsoid("burnt", (0.0, 0.085, 0.0), (0.13, 0.05, 0.11), 8, 4)
+        for center in [(0.06, 0.12, 0.02), (-0.05, 0.115, -0.04), (0.0, 0.13, 0.07)]:
+            b.box("char", center, (0.055, 0.018, 0.035))
+        return
+    if kind == "grilled_pepper":
+        b.material("pepper", "#5F9E3E")
+        b.material("char", "#3B322B")
+        b.frustum("pepper", (0.0, 0.16, 0.0), 0.06, 0.03, 0.22, 8)
+        b.cylinder("char", (0.0, 0.27, 0.0), 0.012, 0.05, 6)
+        b.box("char", (0.0, 0.15, 0.055), (0.02, 0.12, 0.012))
+        return
+    if kind == "grilled_mushroom":
+        b.material("cap", "#8B5A3C")
+        b.material("stem", "#F0D6AC")
+        b.ellipsoid("cap", (0.0, 0.13, 0.0), (0.13, 0.055, 0.11), 8, 5)
+        b.cylinder("stem", (0.0, 0.065, 0.0), 0.035, 0.10, 8)
+        return
+    if kind in ("pepper_beef_skewer", "mushroom_beef_skewer"):
+        b.material("skewer", "#C99B63")
+        b.box("skewer", (0.0, 0.06, 0.0), (0.34, 0.02, 0.025))
+        b.material("beef", "#8A4A35")
+        b.material("pepper", "#5F9E3E")
+        b.material("cap", "#8B5A3C")
+        for i in range(3):
+            x = -0.10 + i * 0.10
+            b.box("beef", (x, 0.085, 0.0), (0.07, 0.05, 0.07))
+            if kind == "pepper_beef_skewer":
+                b.box("pepper", (x + 0.05, 0.09, 0.0), (0.045, 0.04, 0.06))
+            else:
+                b.box("cap", (x + 0.05, 0.09, 0.0), (0.05, 0.045, 0.065))
+        return
+    # rice-based dishes
+    b.material("rice", "#F7E7C2")
+    b.material("grain", "#FFF4D8")
+    b.ellipsoid("rice", (0.0, 0.085, 0.0), (0.14, 0.055, 0.11), 8, 5)
+    for center in [(0.0, 0.14, 0.0), (0.07, 0.13, 0.03), (-0.06, 0.13, 0.04)]:
+        b.box("grain", center, (0.045, 0.016, 0.026))
+    if kind in ("egg_fried_rice", "beef_egg_fried_rice"):
+        b.material("egg", "#FFC32D")
+        for center in [(0.06, 0.14, -0.03), (-0.05, 0.135, -0.05), (0.0, 0.145, 0.06)]:
+            b.box("egg", center, (0.055, 0.03, 0.045))
+    if kind in ("beef_fried_rice", "beef_egg_fried_rice"):
+        b.material("beef", "#8A4A35")
+        for center in [(0.08, 0.13, 0.04), (-0.07, 0.13, -0.02), (0.01, 0.14, -0.07)]:
+            b.box("beef", center, (0.055, 0.035, 0.055))
+
+
+def make_dish(name: str, kind: str) -> ObjBuilder:
+    b = ObjBuilder(name)
+    add_plate(b)
+    add_dish_food(b, kind)
     return b
 
 
@@ -448,10 +611,36 @@ def main() -> None:
     models = {
         "chef.obj": make_chef(),
         "plate_clean.obj": make_plate(),
+        "plate_dirty.obj": make_dirty_plate(),
+        "station_outline.obj": make_station_outline(),
         "pepper_whole.obj": make_pepper_whole(),
         "pepper_cut.obj": make_pepper_cut(),
         "pepper_cooked.obj": make_pepper_state("pepper_cooked", "#6F7A3A"),
         "pepper_burnt.obj": make_pepper_state("pepper_burnt", "#2E2825"),
+        "rice_raw.obj": make_rice("rice_raw", "#E8D7B0", "#FFF0D7"),
+        "rice_cooked.obj": make_rice("rice_cooked", "#F7E7C2", "#FFF8E8"),
+        "rice_burnt.obj": make_rice("rice_burnt", "#3A2E28", "#2A211D"),
+        "egg_raw.obj": make_egg("egg_raw", "raw"),
+        "egg_cooked.obj": make_egg("egg_cooked", "cooked"),
+        "egg_burnt.obj": make_egg("egg_burnt", "burnt"),
+        "beef_whole.obj": make_beef("beef_whole", "whole"),
+        "beef_cut.obj": make_beef("beef_cut", "cut"),
+        "beef_cooked.obj": make_beef("beef_cooked", "cooked"),
+        "beef_burnt.obj": make_beef("beef_burnt", "burnt"),
+        "mushroom_whole.obj": make_mushroom("mushroom_whole", "whole"),
+        "mushroom_cut.obj": make_mushroom("mushroom_cut", "cut"),
+        "mushroom_cooked.obj": make_mushroom("mushroom_cooked", "cooked"),
+        "mushroom_burnt.obj": make_mushroom("mushroom_burnt", "burnt"),
+        "dish_fried_egg.obj": make_dish("dish_fried_egg", "fried_egg"),
+        "dish_fried_rice.obj": make_dish("dish_fried_rice", "fried_rice"),
+        "dish_egg_fried_rice.obj": make_dish("dish_egg_fried_rice", "egg_fried_rice"),
+        "dish_beef_fried_rice.obj": make_dish("dish_beef_fried_rice", "beef_fried_rice"),
+        "dish_beef_egg_fried_rice.obj": make_dish("dish_beef_egg_fried_rice", "beef_egg_fried_rice"),
+        "dish_grilled_pepper.obj": make_dish("dish_grilled_pepper", "grilled_pepper"),
+        "dish_grilled_mushroom.obj": make_dish("dish_grilled_mushroom", "grilled_mushroom"),
+        "dish_pepper_beef_skewer.obj": make_dish("dish_pepper_beef_skewer", "pepper_beef_skewer"),
+        "dish_mushroom_beef_skewer.obj": make_dish("dish_mushroom_beef_skewer", "mushroom_beef_skewer"),
+        "dish_burnt.obj": make_dish("dish_burnt", "burnt"),
     }
     for filename, builder in models.items():
         path = os.path.join(out_dir, filename)

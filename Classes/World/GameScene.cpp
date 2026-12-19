@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace
 {
@@ -71,6 +70,126 @@ cocos2d::Sprite3D* CreateModel(cocos2d::Node* parent,
     return sprite;
 }
 
+// 阶段7：按状态切换低面数模型。节点名保存当前模型路径，状态不变时复用。
+cocos2d::Sprite3D* EnsureModel(cocos2d::Sprite3D*& node,
+                               cocos2d::Node* parent,
+                               const std::string& path,
+                               const cocos2d::Vec3& position,
+                               const cocos2d::Vec3& scale)
+{
+    if (path.empty())
+    {
+        if (node != nullptr)
+        {
+            node->setVisible(false);
+        }
+        return nullptr;
+    }
+    if (node != nullptr && node->getName() == path)
+    {
+        node->setVisible(true);
+        node->setPosition3D(position);
+        node->setScaleX(scale.x);
+        node->setScaleY(scale.y);
+        node->setScaleZ(scale.z);
+        return node;
+    }
+    if (node != nullptr)
+    {
+        node->removeFromParent();
+        node = nullptr;
+    }
+    node = CreateModel(parent, path, position, scale);
+    if (node != nullptr)
+    {
+        node->setName(path);
+    }
+    return node;
+}
+
+std::string ModelPathForDish(nmk::DishId dish)
+{
+    switch (dish)
+    {
+    case nmk::DishId::FriedEgg: return "stall/dish_fried_egg.obj";
+    case nmk::DishId::FriedRice: return "stall/dish_fried_rice.obj";
+    case nmk::DishId::EggFriedRice: return "stall/dish_egg_fried_rice.obj";
+    case nmk::DishId::BeefFriedRice: return "stall/dish_beef_fried_rice.obj";
+    case nmk::DishId::BeefEggFriedRice: return "stall/dish_beef_egg_fried_rice.obj";
+    case nmk::DishId::GrilledPepper: return "stall/dish_grilled_pepper.obj";
+    case nmk::DishId::PepperBeefSkewer: return "stall/dish_pepper_beef_skewer.obj";
+    case nmk::DishId::MushroomBeefSkewer: return "stall/dish_mushroom_beef_skewer.obj";
+    case nmk::DishId::GrilledMushroom: return "stall/dish_grilled_mushroom.obj";
+    case nmk::DishId::BurntFood: return "stall/dish_burnt.obj";
+    default: return "";
+    }
+}
+
+std::string ModelPathForPiece(const nmk::FoodPiece& piece)
+{
+    const bool cut = piece.cut == nmk::CutState::Cuted;
+    const bool cooked = piece.cook == nmk::CookState::Cooked;
+    const bool burnt = piece.cook == nmk::CookState::Burnt;
+    switch (piece.id)
+    {
+    case nmk::IngredientId::Rice:
+        return burnt ? "stall/rice_burnt.obj" : cooked ? "stall/rice_cooked.obj" : "stall/rice_raw.obj";
+    case nmk::IngredientId::Egg:
+        return burnt ? "stall/egg_burnt.obj" : cooked ? "stall/egg_cooked.obj" : "stall/egg_raw.obj";
+    case nmk::IngredientId::Beef:
+        return burnt ? "stall/beef_burnt.obj" : cooked ? "stall/beef_cooked.obj" :
+               cut ? "stall/beef_cut.obj" : "stall/beef_whole.obj";
+    case nmk::IngredientId::Pepper:
+        return burnt ? "stall/pepper_burnt.obj" : cooked ? "stall/pepper_cooked.obj" :
+               cut ? "stall/pepper_cut.obj" : "stall/pepper_whole.obj";
+    case nmk::IngredientId::Mushroom:
+        return burnt ? "stall/mushroom_burnt.obj" : cooked ? "stall/mushroom_cooked.obj" :
+               cut ? "stall/mushroom_cut.obj" : "stall/mushroom_whole.obj";
+    }
+    return "";
+}
+
+std::string ModelPathForItem(const nmk::Item& item)
+{
+    if (item.kind == nmk::Item::Kind::Dish)
+    {
+        return ModelPathForDish(item.dish);
+    }
+    if ((item.kind == nmk::Item::Kind::Piece || item.kind == nmk::Item::Kind::Skewer) &&
+        item.count > 0)
+    {
+        return ModelPathForPiece(item.parts[0]);
+    }
+    return "";
+}
+
+std::string ModelPathForPlate(const nmk::PlateSystem& plates, nmk::PlateId id)
+{
+    if (!plates.isValidId(id))
+    {
+        return "";
+    }
+    const nmk::PlateState state = plates.state(id);
+    if (state == nmk::PlateState::Loaded)
+    {
+        const nmk::FoodTag tag = plates.item(id, 0);
+        if (tag == nmk::kEmptyFoodTag)
+        {
+            return "stall/plate_clean.obj";
+        }
+        if (nmk::TagCook(tag) == nmk::CookState::Burnt)
+        {
+            return "stall/dish_burnt.obj";
+        }
+        return ModelPathForDish(nmk::TagDish(tag));
+    }
+    if (state == nmk::PlateState::Dirty || state == nmk::PlateState::Washing)
+    {
+        return "stall/plate_dirty.obj";
+    }
+    return "stall/plate_clean.obj";
+}
+
 using nmk::DishName;
 using nmk::PieceName;
 // === [本步新增：第六阶段操作提示] begin ===
@@ -103,23 +222,6 @@ std::string DescribeFoodItem(const nmk::Item& item)
     return text;
 }
 
-// 看整锅。只要有一份焦了就变黑，全部成熟才变金色。
-cocos2d::Color3B ColorForFoodItem(const nmk::Item& item)
-{
-    bool ready = true;
-    for (int i = 0; i < item.count; ++i)
-    {
-        if (item.parts[i].cook == nmk::CookState::Burnt) return {48, 40, 38};
-        if (item.parts[i].cook != nmk::CookState::Cooked) ready = false;
-    }
-    if (ready) return {255, 192, 54};
-    if (item.count > 1) return {230, 163, 115};
-    if (item.parts[0].id == nmk::IngredientId::Beef) return {176, 68, 54};
-    if (item.parts[0].id == nmk::IngredientId::Egg) return {252, 191, 133};
-    if (item.parts[0].id == nmk::IngredientId::Pepper) return {96, 166, 62};
-    if (item.parts[0].id == nmk::IngredientId::Mushroom) return {154, 104, 74};
-    return {255, 244, 214};
-}
 // 按 C 的 PlateSystem 状态返回盘子描述
 std::string DescribePlate(nmk::PlateId id, const nmk::PlateSystem& plates)
 {
@@ -158,41 +260,6 @@ cocos2d::Color3B ColorForPlate(nmk::PlateId id, const nmk::PlateSystem& plates)
         return cocos2d::Color3B(156, 134, 98);
     }
     return cocos2d::Color3B(240, 238, 216);
-}
-
-// 共用盘面模型。用金黄、米白、棕色区分配料，准确菜名显示在手持提示中。
-bool ShowDish(nmk::PlateId id, const nmk::PlateSystem& plates,
-              cocos2d::Sprite3D* base, cocos2d::Sprite3D* topping)
-{
-    if (!plates.isValidId(id) || plates.state(id) != nmk::PlateState::Loaded)
-        return false;
-    const auto tag = plates.item(id, 0);
-    if (nmk::TagCook(tag) == nmk::CookState::Burnt)
-    {
-        if (base) base->setColor({59, 46, 42});
-        if (topping) topping->setColor({40, 30, 28});
-        return true;
-    }
-    const auto dish = nmk::TagDish(tag);
-    const bool pepper = dish == nmk::DishId::GrilledPepper || dish == nmk::DishId::PepperBeefSkewer;
-    const bool mushroom = dish == nmk::DishId::GrilledMushroom || dish == nmk::DishId::MushroomBeefSkewer;
-    if (pepper || mushroom)
-    {
-        if (base) base->setColor(pepper ? cocos2d::Color3B(112, 153, 59) : cocos2d::Color3B(157, 105, 64));
-        if (topping) topping->setColor(dish == nmk::DishId::GrilledPepper || dish == nmk::DishId::GrilledMushroom
-                         ? cocos2d::Color3B(211, 154, 73) : cocos2d::Color3B(127, 61, 44));
-        return true;
-    }
-    const bool beef = dish == nmk::DishId::BeefFriedRice || dish == nmk::DishId::BeefEggFriedRice;
-    if (base)
-        base->setColor(dish == nmk::DishId::FriedEgg ? cocos2d::Color3B::WHITE :
-                       dish == nmk::DishId::BeefEggFriedRice ? cocos2d::Color3B(255, 190, 60) :
-                       cocos2d::Color3B(245, 219, 158));
-    if (topping)
-        topping->setColor(beef ? cocos2d::Color3B(144, 60, 35) :
-                          dish == nmk::DishId::FriedRice ? cocos2d::Color3B(255, 242, 188) :
-                          cocos2d::Color3B(255, 165, 10));
-    return true;
 }
 } // namespace
 
@@ -301,7 +368,8 @@ bool GameScene::init()
 
 bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
 {
-    cocos2d::Director::getInstance()->setClearColor({0.095f, 0.15f, 0.19f, 1.0f});
+    cocos2d::Director::getInstance()->setClearColor({43.0f / 255.0f, 34.0f / 255.0f,
+                                                      49.0f / 255.0f, 1.0f});
 
     // A1: 固定斜俯视 3D 透视摄像机，保证全厨房完整同框且顶部留出深色空域给 HUD 不遮挡雨棚/招牌
     auto* cam = cocos2d::Camera::createPerspective(
@@ -315,16 +383,6 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
     cam->setCameraFlag(cocos2d::CameraFlag::USER1);
     cam->setDepth(-1);
     addChild(cam);
-
-    auto* dirLight = cocos2d::DirectionLight::create(
-        {-0.35f, -1.0f, -0.5f}, cocos2d::Color3B(195, 180, 165));
-    auto* ambLight = cocos2d::AmbientLight::create(cocos2d::Color3B(148, 152, 164));
-    if (dirLight == nullptr || ambLight == nullptr)
-    {
-        return false;
-    }
-    addChild(dirLight);
-    addChild(ambLight);
 
     world_ = cocos2d::Node::create();
     if (world_ == nullptr)
@@ -347,33 +405,13 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
         return false;
     }
 
-    // 厨师右前方的手持 3D 挂件（食物、盘子与盘上成品）
-    handFoodNode_ = CreateShape(chef_, true, {0.28f, 0.44f, 0.30f}, {0.25f, 0.22f, 0.25f},
-                                cocos2d::Color3B(255, 244, 214));
-    handPlateNode_ = CreateModel(chef_, "stall/plate_clean.obj", {0.28f, 0.43f, 0.32f}, {1.0f, 1.0f, 1.0f});
-    handEggWhiteNode_ = CreateShape(chef_, true, {0.28f, 0.47f, 0.32f}, {0.28f, 0.05f, 0.26f},
-                                    cocos2d::Color3B(250, 248, 238));
-    handEggYolkNode_ = CreateShape(chef_, true, {0.28f, 0.50f, 0.32f}, {0.14f, 0.06f, 0.14f},
-                                   cocos2d::Color3B(255, 195, 45));
+    // 厨师右前方的手持 3D 挂件（食物、盘子与盘上成品），按状态动态加载
+    handFoodNode_ = nullptr;
+    handPlateNode_ = nullptr;
 
-    // 阶段7 小样：青椒的整/切/熟/焦四种挂件，后续替换全部五类原料
-    handPepperWholeNode_ = CreateModel(chef_, "stall/pepper_whole.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
-    handPepperCutNode_ = CreateModel(chef_, "stall/pepper_cut.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
-    handPepperCookedNode_ = CreateModel(chef_, "stall/pepper_cooked.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
-    handPepperBurntNode_ = CreateModel(chef_, "stall/pepper_burnt.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
-    if (handPlateNode_ == nullptr || handPepperWholeNode_ == nullptr ||
-        handPepperCutNode_ == nullptr || handPepperCookedNode_ == nullptr ||
-        handPepperBurntNode_ == nullptr)
-    {
-        return false;
-    }
-
-    // 当前选中工位的黄色高亮指示球与台面框板
-    markerBall_ = CreateShape(world_, true, {0.0f, 1.25f, 0.0f}, {0.22f, 0.22f, 0.22f},
-                              cocos2d::Color3B(255, 212, 48));
-    markerRing_ = CreateShape(world_, false, {0.0f, 0.65f, 0.0f}, {0.98f, 0.03f, 0.98f},
-                              cocos2d::Color3B(255, 224, 90));
-    if (markerBall_ == nullptr || markerRing_ == nullptr)
+    // 当前选中工位的细边框；不再使用实心高亮或黄色圆球
+    markerRing_ = CreateModel(world_, "stall/station_outline.obj", {0.0f, 0.65f, 0.0f}, {1.0f, 1.0f, 1.0f});
+    if (markerRing_ == nullptr)
     {
         return false;
     }
@@ -392,20 +430,52 @@ bool GameScene::buildKitchenVisuals()
     if (kitchen_) kitchen_->removeFromParent();
     kitchen_ = next;
     world_->addChild(kitchen_);
+
+    // 每摊独立灯光：炒饭摊暖白，炭烤摊偏铜色低环境光
+    if (dirLight_ != nullptr)
+    {
+        dirLight_->removeFromParent();
+        dirLight_ = nullptr;
+    }
+    if (ambLight_ != nullptr)
+    {
+        ambLight_->removeFromParent();
+        ambLight_ = nullptr;
+    }
+    dirLight_ = cocos2d::DirectionLight::create(
+        {-0.35f, -1.0f, -0.5f}, grill ? cocos2d::Color3B(232, 180, 132)
+                                      : cocos2d::Color3B(222, 198, 170));
+    ambLight_ = cocos2d::AmbientLight::create(
+        grill ? cocos2d::Color3B(136, 126, 121) : cocos2d::Color3B(150, 146, 160));
+    if (dirLight_ == nullptr || ambLight_ == nullptr)
+    {
+        return false;
+    }
+    dirLight_->setIntensity(0.9f);
+    ambLight_->setIntensity(0.75f);
+    addChild(dirLight_);
+    addChild(ambLight_);
+
     // 后排条纹雨棚与暖灯笼（沿用原型视觉，位置不遮挡后排锅与出餐口）
     for (int i = 0; i < 8; ++i)
     {
         CreateShape(kitchen_, false, {i * 0.43f + 0.52f, 1.82f, -0.50f}, {0.44f, 0.12f, 0.65f},
-                    (i % 2 != 0) ? cocos2d::Color3B(238, 201, 155)
-                                 : grill ? cocos2d::Color3B(59, 106, 105) : cocos2d::Color3B(181, 68, 48));
+                    (i % 2 != 0) ? cocos2d::Color3B(255, 240, 215)
+                                 : grill ? cocos2d::Color3B(151, 63, 49) : cocos2d::Color3B(191, 68, 53));
     }
-    for (float x : {0.31f, 3.74f, 7.80f})
+    for (float x : {0.31f, 7.80f})
     {
         CreateShape(kitchen_, false, {x, 0.90f, -0.52f}, {0.10f, 1.80f, 0.10f},
                     cocos2d::Color3B(99, 67, 51));
         CreateShape(kitchen_, true, {x, 1.50f, -0.22f}, {0.29f, 0.39f, 0.29f},
                     cocos2d::Color3B(245, 119, 47));
     }
+
+    // 摊位招牌：炒饭摊用番茄红，炭烤摊用砖红；文字贴图由 scripts/generate_stage7_signs.ps1 生成。
+    CreateShape(kitchen_, false, {4.0f, 1.45f, -0.42f}, {3.50f, 0.70f, 0.10f},
+                cocos2d::Color3B(90, 50, 40));
+    CreateModel(kitchen_, grill ? "stall/sign_grill.obj" : "stall/sign_rice.obj",
+                {4.0f, 1.45f, -0.35f}, {1.0f, 1.0f, 1.0f});
 
     // 9×6 棋盘格地板
     for (int row = 0; row < nmk::kLevel1Rows; ++row)
@@ -414,8 +484,8 @@ bool GameScene::buildKitchenVisuals()
         {
             CreateShape(kitchen_, false, {static_cast<float>(col), -0.12f, static_cast<float>(row)},
                         {0.99f, 0.24f, 0.99f},
-                        ((row + col) % 2 == 0) ? (grill ? cocos2d::Color3B(153, 149, 136) : cocos2d::Color3B(211, 183, 143))
-                                               : (grill ? cocos2d::Color3B(178, 172, 151) : cocos2d::Color3B(231, 201, 161)));
+                        ((row + col) % 2 == 0) ? (grill ? cocos2d::Color3B(142, 139, 130) : cocos2d::Color3B(196, 160, 118))
+                                               : (grill ? cocos2d::Color3B(166, 162, 150) : cocos2d::Color3B(232, 204, 166)));
         }
     }
 
@@ -456,9 +526,11 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
 {
     const float x = static_cast<float>(cell.col);
     const float z = static_cast<float>(cell.row);
+    const bool grill = level_ == nmk::LevelId::Grill;
 
-    // 洗盘区用蓝绿色柜体，垃圾桶用深灰柜体，其余用暖红棕柜体
-    cocos2d::Color3B baseColor(163, 82, 60);
+    // 炒饭摊暖木台，炭烤摊砖红柜体；洗盘区用蓝绿色，垃圾桶用深灰。
+    cocos2d::Color3B baseColor = grill ? cocos2d::Color3B(112, 64, 54)
+                                       : cocos2d::Color3B(154, 96, 66);
     if (cell.kind == nmk::StationKind::DirtyReturn ||
         cell.kind == nmk::StationKind::WashSink ||
         cell.kind == nmk::StationKind::PlateRack)
@@ -472,21 +544,16 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
 
     CreateShape(kitchen_, false, {x, 0.28f, z}, {0.94f, 0.56f, 0.94f}, baseColor);
     CreateShape(kitchen_, false, {x, 0.60f, z}, {0.94f, 0.09f, 0.94f},
-                cocos2d::Color3B(231, 202, 155));
+                grill ? cocos2d::Color3B(206, 190, 168) : cocos2d::Color3B(255, 240, 215));
 
     switch (cell.kind)
     {
     case nmk::StationKind::EmptyTable:
     {
         TableVisualNodes nodes;
-        nodes.food = CreateShape(kitchen_, true, {x, 0.77f, z}, {0.30f, 0.24f, 0.28f},
-                                 cocos2d::Color3B(255, 244, 214));
-        nodes.plate = CreateShape(kitchen_, true, {x, 0.69f, z}, {0.58f, 0.08f, 0.54f},
-                                  cocos2d::Color3B(240, 238, 216));
-        nodes.eggWhite = CreateShape(kitchen_, true, {x, 0.74f, z}, {0.38f, 0.05f, 0.34f},
-                                     cocos2d::Color3B(250, 248, 238));
-        nodes.eggYolk = CreateShape(kitchen_, true, {x, 0.78f, z}, {0.18f, 0.06f, 0.18f},
-                                    cocos2d::Color3B(255, 195, 45));
+        nodes.food = nullptr;
+        nodes.plate = nullptr;
+        nodes.position = {x, 0.65f, z};
         if (cell.subIndex >= 0 && cell.subIndex < static_cast<int>(tableVisuals_.size()))
         {
             tableVisuals_[cell.subIndex] = nodes;
@@ -499,21 +566,23 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
     case nmk::StationKind::EggCrate:
     case nmk::StationKind::BeefBox:
     {
-        const cocos2d::Color3B itemColor =
-            (cell.kind == nmk::StationKind::PepperBin) ? cocos2d::Color3B(98, 169, 60)
-            : (cell.kind == nmk::StationKind::MushroomBin) ? cocos2d::Color3B(143, 98, 69)
-            : (cell.kind == nmk::StationKind::BeefBox) ? cocos2d::Color3B(161, 63, 57)
-            : (cell.kind == nmk::StationKind::EggCrate) ? cocos2d::Color3B(239, 178, 106)
-                                                        : cocos2d::Color3B(255, 244, 214);
+        const char* path =
+            (cell.kind == nmk::StationKind::PepperBin) ? "stall/pepper_whole.obj"
+            : (cell.kind == nmk::StationKind::MushroomBin) ? "stall/mushroom_whole.obj"
+            : (cell.kind == nmk::StationKind::BeefBox) ? "stall/beef_whole.obj"
+            : (cell.kind == nmk::StationKind::EggCrate) ? "stall/egg_raw.obj"
+                                                        : "stall/rice_raw.obj";
         for (int j = 0; j < 3; ++j)
         {
-            CreateShape(kitchen_, true,
-                        {x + (j - 1) * 0.20f, 0.75f, z + (j % 2) * 0.10f},
-                        {0.25f, 0.22f, 0.23f}, itemColor);
+            CreateModel(kitchen_, path,
+                        {x + (j - 1) * 0.20f, 0.66f, z + (j % 2) * 0.10f},
+                        {1.0f, 1.0f, 1.0f});
         }
         break;
     }
     case nmk::StationKind::CuttingBoard:
+        boardX_ = x;
+        boardZ_ = z;
         boardFood_ = CreateShape(kitchen_, false, {x, 0.81f, z}, {0.42f, 0.16f, 0.32f},
                                  cocos2d::Color3B(185, 64, 48));
         CreateShape(kitchen_, false, {x, 0.69f, z}, {0.67f, 0.08f, 0.50f},
@@ -525,12 +594,15 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         if (cell.kind == nmk::StationKind::Grill)
         {
             CreateShape(kitchen_, false, {x, 0.70f, z}, {0.76f, 0.15f, 0.65f},
-                        cocos2d::Color3B(54, 49, 47));
+                        cocos2d::Color3B(48, 44, 42));
             CreateShape(kitchen_, false, {x, 0.76f, z}, {0.64f, 0.04f, 0.52f},
-                        cocos2d::Color3B(216, 91, 43));
+                        cocos2d::Color3B(96, 62, 48));
             for (int j = -2; j <= 2; ++j)
                 CreateShape(kitchen_, false, {x + j * 0.13f, 0.80f, z}, {0.04f, 0.05f, 0.62f},
                             cocos2d::Color3B(53, 52, 51));
+            for (int j = -1; j <= 1; ++j)
+                CreateShape(kitchen_, true, {x + j * 0.18f, 0.785f, z}, {0.10f, 0.03f, 0.34f},
+                            cocos2d::Color3B(230, 126, 58));
         }
         else
         {
@@ -541,6 +613,12 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         }
         if (cell.subIndex >= 0 && cell.subIndex < static_cast<int>(wokFoodNodes_.size()))
         {
+            if (wokFoodNodes_[cell.subIndex] != nullptr)
+            {
+                wokFoodNodes_[cell.subIndex]->removeFromParent();
+                wokFoodNodes_[cell.subIndex] = nullptr;
+            }
+            wokPositions_[cell.subIndex] = {x, 0.74f, z};
             wokFoodNodes_[cell.subIndex] = CreateShape(
                 world_, true, {x, 0.78f, z}, {0.38f, 0.14f, 0.34f},
                 cocos2d::Color3B(255, 244, 214));
@@ -556,14 +634,11 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
                     cocos2d::Color3B(236, 128, 72));
         break;
     case nmk::StationKind::PlatingStation:
+        platingX_ = x;
+        platingZ_ = z;
         CreateShape(kitchen_, false, {x, 0.66f, z}, {0.72f, 0.04f, 0.62f},
                     cocos2d::Color3B(218, 224, 200));
-        platingPlateNode_ = CreateShape(kitchen_, true, {x, 0.71f, z}, {0.58f, 0.08f, 0.54f},
-                                        cocos2d::Color3B(240, 238, 216));
-        platingEggWhiteNode_ = CreateShape(kitchen_, true, {x, 0.76f, z}, {0.38f, 0.05f, 0.34f},
-                                           cocos2d::Color3B(250, 248, 238));
-        platingEggYolkNode_ = CreateShape(kitchen_, true, {x, 0.80f, z}, {0.18f, 0.06f, 0.18f},
-                                          cocos2d::Color3B(255, 195, 45));
+        platingPlateNode_ = nullptr;
         break;
     case nmk::StationKind::TrashBin:
         CreateShape(kitchen_, true, {x, 0.70f, z}, {0.62f, 0.14f, 0.62f},
@@ -1427,140 +1502,72 @@ bool GameScene::checkPlateConservation(std::size_t& outRack,
 
 void GameScene::refreshVisuals()
 {
-    // 1. 厨师手持 3D 挂件
+    // 1. 厨师手持 3D 挂件：食材、净盘/脏盘、九道菜与焦食都使用独立模型
     const bool showHandFood = (handKind_ == HandKind::Food);
     const bool showHandPlate = (handKind_ == HandKind::Plate && heldPlateId_ != nmk::kInvalidPlateId);
-    const bool showHandEgg = showHandPlate && ShowDish(heldPlateId_, plateSystem_, handEggWhiteNode_, handEggYolkNode_);
 
-    // 阶段7 小样：单件青椒使用独立模型；其余食物暂时继续用球形占位。
-    cocos2d::Sprite3D* pepperNode = nullptr;
-    if (showHandFood && heldFood_.count == 1 && heldFood_.parts[0].id == nmk::IngredientId::Pepper)
+    if (showHandFood)
     {
-        const nmk::FoodPiece& piece = heldFood_.parts[0];
-        if (piece.cook == nmk::CookState::Burnt)
-        {
-            pepperNode = handPepperBurntNode_;
-        }
-        else if (piece.cook == nmk::CookState::Cooked)
-        {
-            pepperNode = handPepperCookedNode_;
-        }
-        else if (piece.cut == nmk::CutState::Cuted)
-        {
-            pepperNode = handPepperCutNode_;
-        }
-        else
-        {
-            pepperNode = handPepperWholeNode_;
-        }
+        EnsureModel(handFoodNode_, chef_, ModelPathForItem(heldFood_),
+                    {0.28f, 0.40f, 0.30f}, {1.0f, 1.0f, 1.0f});
     }
-    const bool showPepper = (pepperNode != nullptr);
-    if (handPepperWholeNode_ != nullptr) handPepperWholeNode_->setVisible(pepperNode == handPepperWholeNode_);
-    if (handPepperCutNode_ != nullptr) handPepperCutNode_->setVisible(pepperNode == handPepperCutNode_);
-    if (handPepperCookedNode_ != nullptr) handPepperCookedNode_->setVisible(pepperNode == handPepperCookedNode_);
-    if (handPepperBurntNode_ != nullptr) handPepperBurntNode_->setVisible(pepperNode == handPepperBurntNode_);
-
-    if (handFoodNode_ != nullptr)
+    else if (handFoodNode_ != nullptr)
     {
-        handFoodNode_->setVisible(showHandFood && !showPepper);
-        if (showHandFood && !showPepper)
-        {
-            handFoodNode_->setColor(ColorForFoodItem(heldFood_));
-        }
+        handFoodNode_->setVisible(false);
     }
-    if (handPlateNode_ != nullptr)
+    if (showHandPlate)
     {
-        handPlateNode_->setVisible(showHandPlate);
-        if (showHandPlate)
-        {
-            handPlateNode_->setColor(ColorForPlate(heldPlateId_, plateSystem_));
-        }
+        EnsureModel(handPlateNode_, chef_, ModelPathForPlate(plateSystem_, heldPlateId_),
+                    {0.28f, 0.40f, 0.32f}, {1.1f, 1.1f, 1.1f});
     }
-    if (handEggWhiteNode_ != nullptr)
+    else if (handPlateNode_ != nullptr)
     {
-        handEggWhiteNode_->setVisible(showHandEgg);
-    }
-    if (handEggYolkNode_ != nullptr)
-    {
-        handEggYolkNode_->setVisible(showHandEgg);
+        handPlateNode_->setVisible(false);
     }
 
     // 2. 6 张空桌 3D 挂件
     for (std::size_t i = 0; i < tableVisuals_.size(); ++i)
     {
-        const TableVisualNodes& nodes = tableVisuals_[i];
+        TableVisualNodes& nodes = tableVisuals_[i];
         const nmk::Item* food = emptyTables_[i].Peek();
         const nmk::PlateId pid = tablePlateIds_[i];
         const bool hasPlate = (pid != nmk::kInvalidPlateId);
-        const bool hasEgg = hasPlate && ShowDish(pid, plateSystem_, nodes.eggWhite, nodes.eggYolk);
 
-        if (nodes.food != nullptr)
-        {
-            nodes.food->setVisible(food != nullptr);
-            if (food != nullptr)
-            {
-                nodes.food->setColor(ColorForFoodItem(*food));
-            }
-        }
-        if (nodes.plate != nullptr)
-        {
-            nodes.plate->setVisible(hasPlate);
-            if (hasPlate)
-            {
-                nodes.plate->setColor(ColorForPlate(pid, plateSystem_));
-            }
-        }
-        if (nodes.eggWhite != nullptr)
-        {
-            nodes.eggWhite->setVisible(hasEgg);
-        }
-        if (nodes.eggYolk != nullptr)
-        {
-            nodes.eggYolk->setVisible(hasEgg);
-        }
+        EnsureModel(nodes.food, kitchen_, food != nullptr ? ModelPathForItem(*food) : "",
+                    nodes.position, {1.4f, 1.4f, 1.4f});
+        EnsureModel(nodes.plate, kitchen_, hasPlate ? ModelPathForPlate(plateSystem_, pid) : "",
+                    nodes.position, {1.3f, 1.3f, 1.3f});
     }
 
-    if (boardFood_)
+    if (board_.IsEmpty())
     {
-        boardFood_->setVisible(!board_.IsEmpty());
-        boardFood_->setScaleY(board_.IsCut() ? 0.08f : 0.16f);
-        boardFood_->setColor(board_.IsCut() ? cocos2d::Color3B(247, 148, 97)
-                                           : cocos2d::Color3B(185, 64, 48));
+        if (boardFood_ != nullptr)
+        {
+            boardFood_->setVisible(false);
+        }
     }
-    // 3. 2 口炒锅锅内食材颜色
+    else
+    {
+        const nmk::Item* boardItem = board_.Peek();
+        EnsureModel(boardFood_, kitchen_,
+                    boardItem != nullptr ? ModelPathForItem(*boardItem) : "",
+                    {boardX_, 0.73f, boardZ_}, {1.2f, 1.2f, 1.2f});
+    }
+
+    // 3. 2 口炒锅/烤位锅内食材
     for (int i = 0; i < 2; ++i)
     {
-        if (wokFoodNodes_[i] != nullptr)
-        {
-            const nmk::Item* p = woks_[i].Peek();
-            wokFoodNodes_[i]->setVisible(p != nullptr);
-            if (p != nullptr)
-            {
-                wokFoodNodes_[i]->setColor(ColorForFoodItem(*p));
-            }
-        }
+        const nmk::Item* p = woks_[i].Peek();
+        EnsureModel(wokFoodNodes_[i], world_, p != nullptr ? ModelPathForItem(*p) : "",
+                    wokPositions_[i], {1.2f, 1.2f, 1.2f});
     }
 
     // 4. 装盘台盘与菜
     const nmk::PlateId platingId = platingStation_.PlateOnStation();
     const bool hasPlatingPlate = (platingId != nmk::kInvalidPlateId);
-    const bool hasPlatingEgg = hasPlatingPlate && ShowDish(platingId, plateSystem_, platingEggWhiteNode_, platingEggYolkNode_);
-    if (platingPlateNode_ != nullptr)
-    {
-        platingPlateNode_->setVisible(hasPlatingPlate);
-        if (hasPlatingPlate)
-        {
-            platingPlateNode_->setColor(ColorForPlate(platingId, plateSystem_));
-        }
-    }
-    if (platingEggWhiteNode_ != nullptr)
-    {
-        platingEggWhiteNode_->setVisible(hasPlatingEgg);
-    }
-    if (platingEggYolkNode_ != nullptr)
-    {
-        platingEggYolkNode_->setVisible(hasPlatingEgg);
-    }
+    EnsureModel(platingPlateNode_, kitchen_,
+                hasPlatingPlate ? ModelPathForPlate(plateSystem_, platingId) : "",
+                {platingX_, 0.68f, platingZ_}, {1.2f, 1.2f, 1.2f});
 
     // 5. 净盘架、脏盘回收台堆叠盘与水槽盘
     std::size_t rack = 0, hand = 0, table = 0, plating = 0, awaiting = 0, ret = 0, sink = 0;
@@ -1593,27 +1600,15 @@ void GameScene::refreshVisuals()
         }
     }
 
-    // 6. 单工位高亮指示标
+    // 6. 单工位细边框：只保留当前工位，转身或离开即隐藏
     const bool hasTarget = (selectedStationIndex_ >= 0 &&
                             selectedStationIndex_ < static_cast<int>(stations_.size()));
-    if (markerBall_ != nullptr)
-    {
-        markerBall_->setVisible(hasTarget);
-    }
     if (markerRing_ != nullptr)
     {
         markerRing_->setVisible(hasTarget);
-    }
-    if (hasTarget)
-    {
-        const nmk::StationCell& target = stations_[selectedStationIndex_];
-        if (markerBall_ != nullptr)
+        if (hasTarget)
         {
-            markerBall_->setPosition3D(
-                {static_cast<float>(target.col), 1.25f, static_cast<float>(target.row)});
-        }
-        if (markerRing_ != nullptr)
-        {
+            const nmk::StationCell& target = stations_[selectedStationIndex_];
             markerRing_->setPosition3D(
                 {static_cast<float>(target.col), 0.65f, static_cast<float>(target.row)});
         }

@@ -1,6 +1,6 @@
 # 第七阶段 B 验收记录
 
-分支：`stage7/b-art`（从 `c064f9b` 建立；等第六阶段 PR 合入后需要把分支 rebase 到最新 `main`）。
+分支：`stage7/b-art`（从 `c064f9b` 建立；已推送并创建 PR #19；等第六阶段 PR #18 合入后需要把分支 rebase 到最新 `main`）。
 
 B 的范围：厨师、净盘/脏盘、五类食材的状态、九道菜与焦食、当前工位细轮廓、两摊材质/地面/招牌/灯光。A 的摄像机、通道、碰撞、路线检查，以及 C 的窗口、HUD、订单、计时、菜单等逻辑均未改动。
 
@@ -110,6 +110,6 @@ build\Release\bin\NightMarketKitchen\NightMarketKitchen.exe
 
 ## 尚待完成/依赖
 
-- 第六阶段 PR 合入后，把 `stage7/b-art` rebase 到最新 `main`，再提交第七阶段 PR。
-- 第七阶段 PR 需要在 GitHub 上创建并合入；本机无法在当前网络条件下完成远端验证。
+- 第七阶段 PR #19 已创建（base `main`，head `stage7/b-art`），当前 diff 暂时包含第六阶段候选提交 `c064f9b`。
+- 第六阶段 PR #18 合入后，把 `stage7/b-art` rebase 到最新 `main`，重新构建并 force-with-lease 推送，确认 PR #19 只保留阶段 7 B 的改动。
 - 最终“同包二次运行记录”需要由 A/C 的完整流程试玩补上；B 侧已用启动自检和两摊截图验证美术资源加载。

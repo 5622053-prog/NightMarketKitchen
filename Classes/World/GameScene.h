@@ -118,6 +118,10 @@ private:
     cocos2d::Sprite3D* handPlateNode_ = nullptr;
     cocos2d::Sprite3D* handEggWhiteNode_ = nullptr;
     cocos2d::Sprite3D* handEggYolkNode_ = nullptr;
+    cocos2d::Sprite3D* handPepperWholeNode_ = nullptr;
+    cocos2d::Sprite3D* handPepperCutNode_ = nullptr;
+    cocos2d::Sprite3D* handPepperCookedNode_ = nullptr;
+    cocos2d::Sprite3D* handPepperBurntNode_ = nullptr;
 
     // 地图各工位动态 3D 挂件
     std::array<TableVisualNodes, 6> tableVisuals_{};

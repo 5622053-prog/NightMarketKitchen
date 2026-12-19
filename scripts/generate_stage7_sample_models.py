@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""Generate simple low-poly OBJ sample models for stage 7 B.
+
+These are deliberately basic primitives. They are meant to prove the
+Blender-free fallback path and the OBJ -> Sprite3D pipeline; final art can
+replace them with cleaned-up Blender models.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import struct
+import zlib
+from dataclasses import dataclass
+from typing import Iterable, Sequence
+
+
+Vec3 = tuple[float, float, float]
+
+
+def add(a: Vec3, b: Vec3) -> Vec3:
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def sub(a: Vec3, b: Vec3) -> Vec3:
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def mul(a: Vec3, s: float) -> Vec3:
+    return (a[0] * s, a[1] * s, a[2] * s)
+
+
+def dot(a: Vec3, b: Vec3) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def cross(a: Vec3, b: Vec3) -> Vec3:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def length(a: Vec3) -> float:
+    return math.sqrt(dot(a, a))
+
+
+def normalize(a: Vec3) -> Vec3:
+    n = length(a)
+    if n < 1e-9:
+        return (0.0, 1.0, 0.0)
+    return (a[0] / n, a[1] / n, a[2] / n)
+
+
+def midpoint(points: Sequence[Vec3]) -> Vec3:
+    n = float(len(points))
+    return (
+        sum(p[0] for p in points) / n,
+        sum(p[1] for p in points) / n,
+        sum(p[2] for p in points) / n,
+    )
+
+
+def write_solid_png(path: str, rgb: tuple[float, float, float], size: int = 8) -> None:
+    """Write a tiny solid-color PNG using only the standard library.
+
+    Cocos2d-x 4.0's OBJ loader reads MTL map_Kd but does not apply Kd as a
+    vertex/material color, so every material needs a small texture.
+    """
+    color = bytes(max(0, min(255, int(round(channel * 255.0)))) for channel in rgb)
+    raw = b"".join(b"\x00" + color * size for _ in range(size))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+@dataclass
+class Triangle:
+    material: str
+    p0: Vec3
+    p1: Vec3
+    p2: Vec3
+    normal: Vec3
+
+
+class ObjBuilder:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.triangles: list[Triangle] = []
+        self.materials: dict[str, tuple[float, float, float]] = {}
+
+    def material(self, name: str, hex_color: str) -> None:
+        h = hex_color.lstrip("#")
+        self.materials[name] = (
+            int(h[0:2], 16) / 255.0,
+            int(h[2:4], 16) / 255.0,
+            int(h[4:6], 16) / 255.0,
+        )
+
+    def tri(
+        self,
+        material: str,
+        p0: Vec3,
+        p1: Vec3,
+        p2: Vec3,
+        hint: Vec3,
+    ) -> None:
+        normal = normalize(cross(sub(p1, p0), sub(p2, p0)))
+        if length(normal) < 1e-9:
+            return
+        if dot(normal, hint) < 0.0:
+            p1, p2 = p2, p1
+            normal = mul(normal, -1.0)
+        self.triangles.append(Triangle(material, p0, p1, p2, normal))
+
+    def quad(
+        self,
+        material: str,
+        p0: Vec3,
+        p1: Vec3,
+        p2: Vec3,
+        p3: Vec3,
+        hint: Vec3,
+    ) -> None:
+        self.tri(material, p0, p1, p2, hint)
+        self.tri(material, p0, p2, p3, hint)
+
+    def box(
+        self,
+        material: str,
+        center: Vec3,
+        size: Vec3,
+    ) -> None:
+        cx, cy, cz = center
+        sx, sy, sz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+        # 8 corners
+        p000 = (cx - sx, cy - sy, cz - sz)
+        p001 = (cx - sx, cy - sy, cz + sz)
+        p010 = (cx - sx, cy + sy, cz - sz)
+        p011 = (cx - sx, cy + sy, cz + sz)
+        p100 = (cx + sx, cy - sy, cz - sz)
+        p101 = (cx + sx, cy - sy, cz + sz)
+        p110 = (cx + sx, cy + sy, cz - sz)
+        p111 = (cx + sx, cy + sy, cz + sz)
+        # +X / -X
+        self.quad(material, p100, p101, p111, p110, (1, 0, 0))
+        self.quad(material, p000, p010, p011, p001, (-1, 0, 0))
+        # +Y / -Y
+        self.quad(material, p010, p110, p111, p011, (0, 1, 0))
+        self.quad(material, p000, p001, p101, p100, (0, -1, 0))
+        # +Z / -Z
+        self.quad(material, p001, p011, p111, p101, (0, 0, 1))
+        self.quad(material, p000, p100, p110, p010, (0, 0, -1))
+
+    def ellipsoid(
+        self,
+        material: str,
+        center: Vec3,
+        radii: Vec3,
+        segments: int = 8,
+        rings: int = 6,
+    ) -> None:
+        vertices: list[list[Vec3]] = []
+        for i in range(rings + 1):
+            theta = math.pi * i / rings
+            y = math.cos(theta)
+            r = math.sin(theta)
+            row: list[Vec3] = []
+            for j in range(segments):
+                phi = 2.0 * math.pi * j / segments
+                x = r * math.cos(phi)
+                z = r * math.sin(phi)
+                row.append(
+                    (
+                        center[0] + x * radii[0],
+                        center[1] + y * radii[1],
+                        center[2] + z * radii[2],
+                    )
+                )
+            vertices.append(row)
+        for i in range(rings):
+            for j in range(segments):
+                j2 = (j + 1) % segments
+                p0 = vertices[i][j]
+                p1 = vertices[i + 1][j]
+                p2 = vertices[i + 1][j2]
+                p3 = vertices[i][j2]
+                hint = sub(midpoint((p0, p1, p2, p3)), center)
+                self.quad(material, p0, p1, p2, p3, hint)
+
+    def cylinder(
+        self,
+        material: str,
+        center: Vec3,
+        radius: float,
+        height: float,
+        segments: int = 10,
+    ) -> None:
+        y0 = center[1] - height * 0.5
+        y1 = center[1] + height * 0.5
+        bottom: list[Vec3] = []
+        top: list[Vec3] = []
+        for j in range(segments):
+            phi = 2.0 * math.pi * j / segments
+            x = center[0] + radius * math.cos(phi)
+            z = center[2] + radius * math.sin(phi)
+            bottom.append((x, y0, z))
+            top.append((x, y1, z))
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            radial = (
+                math.cos(2.0 * math.pi * (j + 0.5) / segments),
+                0.0,
+                math.sin(2.0 * math.pi * (j + 0.5) / segments),
+            )
+            self.quad(material, bottom[j], bottom[j2], top[j2], top[j], radial)
+        c_bottom = (center[0], y0, center[2])
+        c_top = (center[0], y1, center[2])
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            self.tri(material, c_bottom, bottom[j2], bottom[j], (0, -1, 0))
+            self.tri(material, c_top, top[j], top[j2], (0, 1, 0))
+
+    def ring(
+        self,
+        material: str,
+        center: Vec3,
+        inner_radius: float,
+        outer_radius: float,
+        height: float,
+        segments: int = 16,
+    ) -> None:
+        y0 = center[1] - height * 0.5
+        y1 = center[1] + height * 0.5
+        inner_b: list[Vec3] = []
+        inner_t: list[Vec3] = []
+        outer_b: list[Vec3] = []
+        outer_t: list[Vec3] = []
+        for j in range(segments):
+            phi = 2.0 * math.pi * j / segments
+            c, s = math.cos(phi), math.sin(phi)
+            inner_b.append((center[0] + inner_radius * c, y0, center[2] + inner_radius * s))
+            inner_t.append((center[0] + inner_radius * c, y1, center[2] + inner_radius * s))
+            outer_b.append((center[0] + outer_radius * c, y0, center[2] + outer_radius * s))
+            outer_t.append((center[0] + outer_radius * c, y1, center[2] + outer_radius * s))
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            radial = (
+                math.cos(2.0 * math.pi * (j + 0.5) / segments),
+                0.0,
+                math.sin(2.0 * math.pi * (j + 0.5) / segments),
+            )
+            # top and bottom annulus
+            self.quad(material, inner_t[j], outer_t[j], outer_t[j2], inner_t[j2], (0, 1, 0))
+            self.quad(material, inner_b[j], inner_b[j2], outer_b[j2], outer_b[j], (0, -1, 0))
+            # outer wall
+            self.quad(material, outer_b[j], outer_b[j2], outer_t[j2], outer_t[j], radial)
+            # inner wall
+            self.quad(material, inner_b[j], inner_t[j], inner_t[j2], inner_b[j2], mul(radial, -1.0))
+
+    def frustum(
+        self,
+        material: str,
+        center: Vec3,
+        bottom_radius: float,
+        top_radius: float,
+        height: float,
+        segments: int = 8,
+    ) -> None:
+        y0 = center[1] - height * 0.5
+        y1 = center[1] + height * 0.5
+        bottom: list[Vec3] = []
+        top: list[Vec3] = []
+        for j in range(segments):
+            phi = 2.0 * math.pi * j / segments
+            c, s = math.cos(phi), math.sin(phi)
+            bottom.append((center[0] + bottom_radius * c, y0, center[2] + bottom_radius * s))
+            top.append((center[0] + top_radius * c, y1, center[2] + top_radius * s))
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            radial = (
+                math.cos(2.0 * math.pi * (j + 0.5) / segments),
+                0.0,
+                math.sin(2.0 * math.pi * (j + 0.5) / segments),
+            )
+            self.quad(material, bottom[j], bottom[j2], top[j2], top[j], radial)
+        c_bottom = (center[0], y0, center[2])
+        c_top = (center[0], y1, center[2])
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            self.tri(material, c_bottom, bottom[j2], bottom[j], (0, -1, 0))
+            self.tri(material, c_top, top[j], top[j2], (0, 1, 0))
+
+    def write(self, obj_path: str) -> None:
+        mtl_path = os.path.splitext(obj_path)[0] + ".mtl"
+        mtl_name = os.path.basename(mtl_path)
+        out_dir = os.path.dirname(obj_path)
+        with open(mtl_path, "w", encoding="utf-8", newline="\n") as f:
+            for name, rgb in self.materials.items():
+                texture_name = f"{self.name}_{name}.png"
+                write_solid_png(os.path.join(out_dir, texture_name), rgb)
+                f.write(f"newmtl {name}\n")
+                f.write("Ka 0.200000 0.200000 0.200000\n")
+                f.write(f"Kd {rgb[0]:.6f} {rgb[1]:.6f} {rgb[2]:.6f}\n")
+                f.write("Ks 0.000000 0.000000 0.000000\n")
+                f.write("Ns 1.000000\n")
+                f.write("d 1.000000\n")
+                f.write("illum 2\n")
+                f.write(f"map_Kd {texture_name}\n\n")
+
+        # Group triangles by material for compact OBJ output.
+        grouped: dict[str, list[Triangle]] = {}
+        for tri in self.triangles:
+            grouped.setdefault(tri.material, []).append(tri)
+
+        with open(obj_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"mtllib {mtl_name}\n")
+            f.write(f"o {self.name}\n")
+            f.write("s off\n")
+            v_index = 1
+            vt_index = 1
+            vn_index = 1
+            for material in self.materials:
+                tris = grouped.get(material)
+                if not tris:
+                    continue
+                f.write(f"usemtl {material}\n")
+                for tri in tris:
+                    f.write(f"v {tri.p0[0]:.6f} {tri.p0[1]:.6f} {tri.p0[2]:.6f}\n")
+                    f.write(f"v {tri.p1[0]:.6f} {tri.p1[1]:.6f} {tri.p1[2]:.6f}\n")
+                    f.write(f"v {tri.p2[0]:.6f} {tri.p2[1]:.6f} {tri.p2[2]:.6f}\n")
+                    # Cocos2d-x 4.0 selects a textured shader only when the mesh
+                    # has a TEX_COORD attribute. The tiny textures are solid
+                    # colors, so per-face UVs are enough to carry material color.
+                    f.write("vt 0.000000 0.000000\n")
+                    f.write("vt 1.000000 0.000000\n")
+                    f.write("vt 0.000000 1.000000\n")
+                    f.write(f"vn {tri.normal[0]:.6f} {tri.normal[1]:.6f} {tri.normal[2]:.6f}\n")
+                    f.write(
+                        f"f {v_index}/{vt_index}/{vn_index} "
+                        f"{v_index + 1}/{vt_index + 1}/{vn_index} "
+                        f"{v_index + 2}/{vt_index + 2}/{vn_index}\n"
+                    )
+                    v_index += 3
+                    vt_index += 3
+                    vn_index += 1
+
+
+def make_chef() -> ObjBuilder:
+    b = ObjBuilder("chef")
+    b.material("fur", "#D4975E")
+    b.material("apron", "#2F6F6E")
+    b.material("dark", "#3D2A27")
+    b.material("cream", "#F6D8A3")
+    b.material("white", "#FFF7EA")
+    b.material("eye", "#241A18")
+
+    # Body / head / ears
+    b.ellipsoid("fur", (0.0, 0.38, 0.0), (0.27, 0.34, 0.22), 8, 6)
+    b.ellipsoid("fur", (0.0, 0.80, 0.0), (0.31, 0.275, 0.265), 8, 6)
+    for sign in (-1, 1):
+        b.ellipsoid("fur", (sign * 0.23, 1.03, 0.0), (0.115, 0.10, 0.09), 8, 5)
+
+    # Face
+    for sign in (-1, 1):
+        b.ellipsoid("eye", (sign * 0.13, 0.85, 0.25), (0.0325, 0.0375, 0.0325), 6, 4)
+    b.ellipsoid("cream", (0.0, 0.74, 0.23), (0.14, 0.10, 0.07), 8, 5)
+    b.ellipsoid("dark", (0.0, 0.78, 0.30), (0.0475, 0.0375, 0.0325), 6, 4)
+
+    # Feet and arms
+    for sign in (-1, 1):
+        b.ellipsoid("dark", (sign * 0.16, 0.10, 0.04), (0.105, 0.10, 0.12), 8, 5)
+        b.ellipsoid("fur", (sign * 0.31, 0.47, 0.06), (0.06, 0.18, 0.06), 6, 5)
+
+    # Short apron and neck straps
+    b.box("apron", (0.0, 0.42, 0.23), (0.30, 0.40, 0.03))
+    for sign in (-1, 1):
+        b.box("apron", (sign * 0.11, 0.66, 0.22), (0.04, 0.18, 0.025))
+
+    # Chef hat: base + puffy top + band
+    b.cylinder("white", (0.0, 1.12, 0.0), 0.18, 0.08, 10)
+    b.ellipsoid("white", (0.0, 1.22, 0.0), (0.23, 0.11, 0.21), 8, 5)
+    b.cylinder("cream", (0.0, 1.075, 0.0), 0.19, 0.025, 10)
+    return b
+
+
+def make_plate() -> ObjBuilder:
+    b = ObjBuilder("plate_clean")
+    b.material("plate", "#F7F3E6")
+    b.material("rim", "#FFF0D7")
+    b.cylinder("plate", (0.0, 0.01, 0.0), 0.20, 0.02, 16)
+    b.ring("rim", (0.0, 0.025, 0.0), 0.17, 0.21, 0.03, 16)
+    return b
+
+
+def make_pepper_whole() -> ObjBuilder:
+    b = ObjBuilder("pepper_whole")
+    b.material("pepper", "#60A63E")
+    b.material("stem", "#4E6B2E")
+    b.frustum("pepper", (0.0, 0.14, 0.0), 0.065, 0.035, 0.28, 8)
+    b.cylinder("stem", (0.0, 0.31, 0.0), 0.012, 0.06, 6)
+    return b
+
+
+def make_pepper_cut() -> ObjBuilder:
+    b = ObjBuilder("pepper_cut")
+    b.material("pepper", "#60A63E")
+    pieces = [
+        ((0.0, 0.03, 0.0), (0.09, 0.05, 0.07)),
+        ((0.10, 0.03, 0.03), (0.07, 0.05, 0.06)),
+        ((-0.08, 0.03, 0.04), (0.07, 0.05, 0.06)),
+        ((0.03, 0.03, 0.10), (0.06, 0.05, 0.07)),
+        ((-0.02, 0.03, -0.09), (0.07, 0.05, 0.06)),
+    ]
+    for center, size in pieces:
+        b.box("pepper", center, size)
+    return b
+
+
+def make_pepper_state(name: str, color: str) -> ObjBuilder:
+    b = ObjBuilder(name)
+    b.material("pepper", color)
+    b.material("stem", "#3E342B")
+    b.frustum("pepper", (0.0, 0.14, 0.0), 0.065, 0.035, 0.28, 8)
+    b.cylinder("stem", (0.0, 0.31, 0.0), 0.012, 0.06, 6)
+    return b
+
+
+def main() -> None:
+    out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Resources", "stall")
+    os.makedirs(out_dir, exist_ok=True)
+    models = {
+        "chef.obj": make_chef(),
+        "plate_clean.obj": make_plate(),
+        "pepper_whole.obj": make_pepper_whole(),
+        "pepper_cut.obj": make_pepper_cut(),
+        "pepper_cooked.obj": make_pepper_state("pepper_cooked", "#6F7A3A"),
+        "pepper_burnt.obj": make_pepper_state("pepper_burnt", "#2E2825"),
+    }
+    for filename, builder in models.items():
+        path = os.path.join(out_dir, filename)
+        builder.write(path)
+        print(f"{filename}: {len(builder.triangles)} triangles")
+
+
+if __name__ == "__main__":
+    main()

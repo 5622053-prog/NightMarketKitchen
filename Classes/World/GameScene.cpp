@@ -47,6 +47,30 @@ cocos2d::Sprite3D* CreateShape(cocos2d::Node* parent,
     return sprite;
 }
 
+// 阶段7：加载 OBJ 低面数模型。OBJ/MTL 由 Blender 或
+// scripts/generate_stage7_sample_models.py 生成，材质颜色由 MTL 提供。
+cocos2d::Sprite3D* CreateModel(cocos2d::Node* parent,
+                                const std::string& path,
+                                const cocos2d::Vec3& position,
+                                const cocos2d::Vec3& scale)
+{
+    auto* sprite = cocos2d::Sprite3D::create(path);
+    if (sprite == nullptr)
+    {
+        return nullptr;
+    }
+    sprite->setPosition3D(position);
+    sprite->setScaleX(scale.x);
+    sprite->setScaleY(scale.y);
+    sprite->setScaleZ(scale.z);
+    if (parent != nullptr)
+    {
+        parent->addChild(sprite);
+    }
+    sprite->setCameraMask(kWorldMask);
+    return sprite;
+}
+
 using nmk::DishName;
 using nmk::PieceName;
 // === [本步新增：第六阶段操作提示] begin ===
@@ -311,38 +335,38 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
 
     if (!buildKitchenVisuals()) return false;
 
-    // A1: 用 round.c3t 拼装圆润小动物厨师及手持挂件
+    // A1: 阶段7 厨师改为 OBJ 低面数模型；朝向由模型正面 +Z 保证
     chef_ = cocos2d::Node::create();
     if (chef_ == nullptr)
     {
         return false;
     }
     world_->addChild(chef_);
-
-    const cocos2d::Color3B fur(212, 151, 94);
-    const cocos2d::Color3B dark(61, 42, 39);
-    const cocos2d::Color3B apron(47, 111, 110);
-    CreateShape(chef_, true, {0.0f, 0.38f, 0.0f}, {0.54f, 0.68f, 0.44f}, apron);
-    CreateShape(chef_, true, {0.0f, 0.80f, 0.0f}, {0.62f, 0.55f, 0.53f}, fur);
-    for (int sign : {-1, 1})
+    if (CreateModel(chef_, "stall/chef.obj", {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}) == nullptr)
     {
-        CreateShape(chef_, true, {sign * 0.23f, 1.03f, 0.0f}, {0.23f, 0.20f, 0.18f}, fur);
-        CreateShape(chef_, true, {sign * 0.13f, 0.85f, 0.22f}, {0.065f, 0.075f, 0.065f}, dark);
-        CreateShape(chef_, true, {sign * 0.16f, 0.10f, 0.04f}, {0.21f, 0.20f, 0.24f}, dark);
+        return false;
     }
-    CreateShape(chef_, true, {0.0f, 0.74f, 0.23f}, {0.28f, 0.20f, 0.14f},
-                cocos2d::Color3B(246, 216, 163));
-    CreateShape(chef_, true, {0.0f, 0.78f, 0.30f}, {0.095f, 0.075f, 0.065f}, dark);
 
     // 厨师右前方的手持 3D 挂件（食物、盘子与盘上成品）
     handFoodNode_ = CreateShape(chef_, true, {0.28f, 0.44f, 0.30f}, {0.25f, 0.22f, 0.25f},
                                 cocos2d::Color3B(255, 244, 214));
-    handPlateNode_ = CreateShape(chef_, true, {0.28f, 0.43f, 0.32f}, {0.42f, 0.08f, 0.42f},
-                                 cocos2d::Color3B(240, 238, 216));
+    handPlateNode_ = CreateModel(chef_, "stall/plate_clean.obj", {0.28f, 0.43f, 0.32f}, {1.0f, 1.0f, 1.0f});
     handEggWhiteNode_ = CreateShape(chef_, true, {0.28f, 0.47f, 0.32f}, {0.28f, 0.05f, 0.26f},
                                     cocos2d::Color3B(250, 248, 238));
     handEggYolkNode_ = CreateShape(chef_, true, {0.28f, 0.50f, 0.32f}, {0.14f, 0.06f, 0.14f},
                                    cocos2d::Color3B(255, 195, 45));
+
+    // 阶段7 小样：青椒的整/切/熟/焦四种挂件，后续替换全部五类原料
+    handPepperWholeNode_ = CreateModel(chef_, "stall/pepper_whole.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
+    handPepperCutNode_ = CreateModel(chef_, "stall/pepper_cut.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
+    handPepperCookedNode_ = CreateModel(chef_, "stall/pepper_cooked.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
+    handPepperBurntNode_ = CreateModel(chef_, "stall/pepper_burnt.obj", {0.28f, 0.40f, 0.30f}, {0.72f, 0.72f, 0.72f});
+    if (handPlateNode_ == nullptr || handPepperWholeNode_ == nullptr ||
+        handPepperCutNode_ == nullptr || handPepperCookedNode_ == nullptr ||
+        handPepperBurntNode_ == nullptr)
+    {
+        return false;
+    }
 
     // 当前选中工位的黄色高亮指示球与台面框板
     markerBall_ = CreateShape(world_, true, {0.0f, 1.25f, 0.0f}, {0.22f, 0.22f, 0.22f},
@@ -1407,10 +1431,39 @@ void GameScene::refreshVisuals()
     const bool showHandFood = (handKind_ == HandKind::Food);
     const bool showHandPlate = (handKind_ == HandKind::Plate && heldPlateId_ != nmk::kInvalidPlateId);
     const bool showHandEgg = showHandPlate && ShowDish(heldPlateId_, plateSystem_, handEggWhiteNode_, handEggYolkNode_);
+
+    // 阶段7 小样：单件青椒使用独立模型；其余食物暂时继续用球形占位。
+    cocos2d::Sprite3D* pepperNode = nullptr;
+    if (showHandFood && heldFood_.count == 1 && heldFood_.parts[0].id == nmk::IngredientId::Pepper)
+    {
+        const nmk::FoodPiece& piece = heldFood_.parts[0];
+        if (piece.cook == nmk::CookState::Burnt)
+        {
+            pepperNode = handPepperBurntNode_;
+        }
+        else if (piece.cook == nmk::CookState::Cooked)
+        {
+            pepperNode = handPepperCookedNode_;
+        }
+        else if (piece.cut == nmk::CutState::Cuted)
+        {
+            pepperNode = handPepperCutNode_;
+        }
+        else
+        {
+            pepperNode = handPepperWholeNode_;
+        }
+    }
+    const bool showPepper = (pepperNode != nullptr);
+    if (handPepperWholeNode_ != nullptr) handPepperWholeNode_->setVisible(pepperNode == handPepperWholeNode_);
+    if (handPepperCutNode_ != nullptr) handPepperCutNode_->setVisible(pepperNode == handPepperCutNode_);
+    if (handPepperCookedNode_ != nullptr) handPepperCookedNode_->setVisible(pepperNode == handPepperCookedNode_);
+    if (handPepperBurntNode_ != nullptr) handPepperBurntNode_->setVisible(pepperNode == handPepperBurntNode_);
+
     if (handFoodNode_ != nullptr)
     {
-        handFoodNode_->setVisible(showHandFood);
-        if (showHandFood)
+        handFoodNode_->setVisible(showHandFood && !showPepper);
+        if (showHandFood && !showPepper)
         {
             handFoodNode_->setColor(ColorForFoodItem(heldFood_));
         }

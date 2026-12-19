@@ -7,6 +7,9 @@
 *.o
 *.obj
 
+# Stage 7 art resources use the same .obj extension as compiler objects.
+!Resources/stall/*.obj
+
 # Precompiled Headers
 *.gch
 *.pch

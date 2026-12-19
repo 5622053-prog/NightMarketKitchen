@@ -49,13 +49,12 @@ private:
         InSink          // 正在洗盘水槽中
     };
 
-    // 每张空桌上的 3D 物品挂件（食物占位球 + 盘子及盘内煎蛋占位）
+    // 每张空桌上的 3D 物品挂件（食材/成品模型 + 盘子模型）
     struct TableVisualNodes
     {
         cocos2d::Sprite3D* food = nullptr;
         cocos2d::Sprite3D* plate = nullptr;
-        cocos2d::Sprite3D* eggWhite = nullptr;
-        cocos2d::Sprite3D* eggYolk = nullptr;
+        cocos2d::Vec3 position;
     };
 
     // 场景构建与重开
@@ -110,25 +109,23 @@ private:
     // 3D 世界节点
     cocos2d::Node* world_ = nullptr;
     cocos2d::Node* chef_ = nullptr;
-    cocos2d::Sprite3D* markerBall_ = nullptr;
     cocos2d::Sprite3D* markerRing_ = nullptr;
+    cocos2d::DirectionLight* dirLight_ = nullptr;
+    cocos2d::AmbientLight* ambLight_ = nullptr;
 
     // 手持 3D 挂件
     cocos2d::Sprite3D* handFoodNode_ = nullptr;
     cocos2d::Sprite3D* handPlateNode_ = nullptr;
-    cocos2d::Sprite3D* handEggWhiteNode_ = nullptr;
-    cocos2d::Sprite3D* handEggYolkNode_ = nullptr;
-    cocos2d::Sprite3D* handPepperWholeNode_ = nullptr;
-    cocos2d::Sprite3D* handPepperCutNode_ = nullptr;
-    cocos2d::Sprite3D* handPepperCookedNode_ = nullptr;
-    cocos2d::Sprite3D* handPepperBurntNode_ = nullptr;
 
     // 地图各工位动态 3D 挂件
     std::array<TableVisualNodes, 6> tableVisuals_{};
     std::array<cocos2d::Sprite3D*, 2> wokFoodNodes_{};
+    std::array<cocos2d::Vec3, 2> wokPositions_{};
+    float boardX_ = 0.0f;
+    float boardZ_ = 0.0f;
+    float platingX_ = 0.0f;
+    float platingZ_ = 0.0f;
     cocos2d::Sprite3D* platingPlateNode_ = nullptr;
-    cocos2d::Sprite3D* platingEggWhiteNode_ = nullptr;
-    cocos2d::Sprite3D* platingEggYolkNode_ = nullptr;
     std::vector<cocos2d::Sprite3D*> rackPlateNodes_;
     std::vector<cocos2d::Sprite3D*> returnPlateNodes_;
     cocos2d::Sprite3D* sinkPlateNode_ = nullptr;

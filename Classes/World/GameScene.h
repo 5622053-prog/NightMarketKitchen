@@ -125,6 +125,8 @@ private:
     float boardZ_ = 0.0f;
     float platingX_ = 0.0f;
     float platingZ_ = 0.0f;
+    float sinkX_ = 0.0f;
+    float sinkZ_ = 0.0f;
     cocos2d::Sprite3D* platingPlateNode_ = nullptr;
     std::vector<cocos2d::Sprite3D*> rackPlateNodes_;
     std::vector<cocos2d::Sprite3D*> returnPlateNodes_;

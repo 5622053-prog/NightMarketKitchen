@@ -33,7 +33,7 @@
   - Classes/World/GameScene.h
     增加 EnsureModel、模型路径辅助函数、灯光指针、工位模型位置等成员。
   - Classes/World/GameScene.cpp
-    手、空桌、切菜板、锅、装盘台、原料箱改为按状态加载 OBJ；
+    手、空桌、切菜板、锅、装盘台、原料箱、净盘架、脏盘回收台、水槽改为按状态加载 OBJ；
     移除黄色圆球和实心高亮，只保留 station_outline.obj；
     两摊雨棚、柜体、台面、地面、灯光、招牌按关卡切换；
     背景色改为 #2B2231。

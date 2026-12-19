@@ -251,16 +251,6 @@ std::string DescribePlate(nmk::PlateId id, const nmk::PlateSystem& plates)
     return "餐盘 " + suffix;
 }
 
-// 按盘子状态决定 3D 盘体颜色（净盘洁白 / 脏盘或洗中灰褐）
-cocos2d::Color3B ColorForPlate(nmk::PlateId id, const nmk::PlateSystem& plates)
-{
-    const nmk::PlateState state = plates.state(id);
-    if (state == nmk::PlateState::Dirty || state == nmk::PlateState::Washing)
-    {
-        return cocos2d::Color3B(156, 134, 98);
-    }
-    return cocos2d::Color3B(240, 238, 216);
-}
 } // namespace
 
 bool GameScene::init()
@@ -490,6 +480,14 @@ bool GameScene::buildKitchenVisuals()
     }
 
     // 两张图都有六张空桌、两个加热位和相同的餐盘循环。
+    for (auto* node : rackPlateNodes_)
+    {
+        if (node != nullptr) node->removeFromParent();
+    }
+    for (auto* node : returnPlateNodes_)
+    {
+        if (node != nullptr) node->removeFromParent();
+    }
     rackPlateNodes_.clear();
     returnPlateNodes_.clear();
     for (const auto& cell : stations_)
@@ -651,23 +649,25 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
                     cocos2d::Color3B(162, 134, 96));
         for (std::uint32_t i = 0; i < plateSystem_.plateCount(); ++i)
         {
-            returnPlateNodes_.push_back(CreateShape(
-                world_, true, {x, 0.71f + static_cast<float>(i) * 0.07f, z},
-                {0.56f, 0.07f, 0.52f}, cocos2d::Color3B(156, 134, 98)));
+            returnPlateNodes_.push_back(CreateModel(
+                world_, "stall/plate_dirty.obj",
+                {x, 0.66f + static_cast<float>(i) * 0.07f, z}, {1.3f, 1.3f, 1.3f}));
         }
         break;
     case nmk::StationKind::WashSink:
         CreateShape(kitchen_, true, {x, 0.68f, z}, {0.74f, 0.09f, 0.62f},
                     cocos2d::Color3B(94, 174, 186));
-        sinkPlateNode_ = CreateShape(kitchen_, true, {x, 0.74f, z}, {0.54f, 0.08f, 0.50f},
-                                     cocos2d::Color3B(156, 134, 98));
+        sinkX_ = x;
+        sinkZ_ = z;
+        sinkPlateNode_ = CreateModel(kitchen_, "stall/plate_dirty.obj",
+                                     {x, 0.70f, z}, {1.3f, 1.3f, 1.3f});
         break;
     case nmk::StationKind::PlateRack:
         for (std::uint32_t i = 0; i < plateSystem_.plateCount(); ++i)
         {
-            rackPlateNodes_.push_back(CreateShape(
-                world_, true, {x, 0.69f + static_cast<float>(i) * 0.07f, z},
-                {0.56f, 0.07f, 0.52f}, cocos2d::Color3B(240, 238, 216)));
+            rackPlateNodes_.push_back(CreateModel(
+                world_, "stall/plate_clean.obj",
+                {x, 0.65f + static_cast<float>(i) * 0.07f, z}, {1.3f, 1.3f, 1.3f}));
         }
         break;
     }
@@ -1589,15 +1589,16 @@ void GameScene::refreshVisuals()
         }
     }
     const nmk::PlateId sinkId = plateSystem_.sinkPlate();
-    if (sinkPlateNode_ != nullptr)
+    if (sinkId != nmk::kInvalidPlateId)
     {
-        sinkPlateNode_->setVisible(sinkId != nmk::kInvalidPlateId);
-        if (sinkId != nmk::kInvalidPlateId)
-        {
-            const bool done = plateSystem_.washProgress(sinkId) >= plateSystem_.washDuration();
-            sinkPlateNode_->setColor(done ? cocos2d::Color3B(240, 238, 216)
-                                          : cocos2d::Color3B(156, 134, 98));
-        }
+        const bool done = plateSystem_.washProgress(sinkId) >= plateSystem_.washDuration();
+        EnsureModel(sinkPlateNode_, kitchen_,
+                    done ? "stall/plate_clean.obj" : "stall/plate_dirty.obj",
+                    {sinkX_, 0.70f, sinkZ_}, {1.3f, 1.3f, 1.3f});
+    }
+    else if (sinkPlateNode_ != nullptr)
+    {
+        sinkPlateNode_->setVisible(false);
     }
 
     // 6. 单工位细边框：只保留当前工位，转身或离开即隐藏

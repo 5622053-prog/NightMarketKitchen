@@ -26,6 +26,8 @@ B 的范围：厨师、净盘/脏盘、五类食材的状态、九道菜与焦�
 
 当前生成器共生成 32 个 OBJ；招牌脚本再生成 2 个 OBJ 和 2 张招牌 PNG。
 
+烤青椒成品 `dish_grilled_pepper.obj` 使用熟青椒颜色；烤香菇成品 `dish_grilled_mushroom.obj` 使用与 `mushroom_cooked.obj` 一致的切块熟香菇造型。
+
 ### 2. 场景接入
 
 - `GameScene` 增加 `EnsureModel`：按状态切换模型路径，手、空桌、切菜板、两口锅、装盘台、原料箱都使用对应 OBJ。
@@ -75,6 +77,10 @@ B 的范围：厨师、净盘/脏盘、五类食材的状态、九道菜与焦�
 ![菜品模型检查 1](images/stage7/stage7_dishes_1.png)
 
 ![菜品模型检查 2](images/stage7/stage7_dishes_2.png)
+
+烤青椒与烤香菇成品盘模型修复检查（临时摆放，仅用于核对模型）：
+
+![烤青椒与烤香菇成品盘模型](images/stage7/stage7_grilled_fix.png)
 
 厨师与手持净盘小样（模型检查截图裁切）：
 

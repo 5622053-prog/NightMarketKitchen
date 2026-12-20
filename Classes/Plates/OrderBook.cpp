@@ -34,14 +34,38 @@ const char* ToString(OrderResult result) {
     return "Unknown";
 }
 
+float OrderSecondsForDish(DishId dish) {
+    switch (dish) {
+        case DishId::FriedEgg:
+        case DishId::FriedRice:
+        case DishId::GrilledPepper:
+        case DishId::GrilledMushroom:
+            return 55.0f;
+        case DishId::EggFriedRice:
+        case DishId::BeefFriedRice:
+        case DishId::BeefEggFriedRice:
+        case DishId::PepperBeefSkewer:
+        case DishId::MushroomBeefSkewer:
+            return 70.0f;
+        default:
+            return kDefaultOrderSeconds;
+    }
+}
+
 void OrderBook::reset() {
     orders_.clear();
     score_ = 0;
     nextOrderId_ = 1;
 }
 
+void OrderBook::setMaxOrders(std::size_t maxOrders) {
+    if (maxOrders > 0) {
+        maxOrders_ = maxOrders;
+    }
+}
+
 bool OrderBook::addOrder(DishId dish, float timeLimitSeconds) {
-    if (orders_.size() >= kMaxOrders) {
+    if (orders_.size() >= maxOrders_) {
         return false;
     }
     if (dish == DishId::None) {

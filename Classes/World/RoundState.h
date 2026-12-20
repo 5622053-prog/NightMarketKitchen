@@ -18,7 +18,7 @@ public:
     int secondsLeft() const;
 
 private:
-    static constexpr double duration = 180.0;
+    static constexpr double duration = 240.0;
     double remaining_ = duration;
     RoundStatus status_ = RoundStatus::Playing;
 };

@@ -62,9 +62,21 @@ private:
     bool buildKitchenVisuals();
     void startLevel(nmk::LevelId level);
     void toggleFullscreen();
+    void openLevelSelect();
+    void openSettings();
+    void returnHome();
+    void selectLevel(nmk::LevelId level);
+    void confirmLevel();
+    void activateHomeFocus();
+    void exitGame();
     nmk::LevelId level_ = nmk::LevelId::Rice;
-    bool inLevelMenu_ = true;
+    nmk::LevelId pendingLevel_ = nmk::LevelId::Rice;
+    bool inHome_ = true;
+    bool inSettings_ = false;
+    bool inLevelMenu_ = false;
+    int homeFocus_ = 0;
     bool f11KeyDown_ = false;
+    bool fullscreen_ = false;
     float windowedWidth_ = 960.0f;
     float windowedHeight_ = 640.0f;
     cocos2d::Node* kitchen_ = nullptr; // 只在切换地图时重建，角色和 HUD 复用
@@ -112,6 +124,7 @@ private:
 
     // 3D 世界节点
     cocos2d::Node* world_ = nullptr;
+    cocos2d::Node* hudRoot_ = nullptr;
     cocos2d::Node* chef_ = nullptr;
     cocos2d::Sprite3D* markerRing_ = nullptr;
     cocos2d::DirectionLight* dirLight_ = nullptr;
@@ -140,19 +153,27 @@ private:
     cocos2d::Label* topHudLabel_ = nullptr;
     cocos2d::Label* levelLabel_ = nullptr;
     cocos2d::Label* clockLabel_ = nullptr;
-    std::array<cocos2d::Label*, 3> ordersHud_{};
-    std::array<cocos2d::Label*, 3> recipesHud_{};
-    std::array<cocos2d::Label*, 3> timesHud_{};
-    std::array<cocos2d::Label*, 2> wokBarLabels_{};
-    std::array<cocos2d::Label*, 6> partsHud_{};
-    cocos2d::Label* boardLabel_ = nullptr;
-    cocos2d::Label* sinkBarLabel_ = nullptr;
+    std::array<cocos2d::Label*, 2> ordersHud_{};
+    std::array<cocos2d::Label*, 2> recipesHud_{};
+    std::array<cocos2d::Label*, 2> timesHud_{};
+    cocos2d::Label* fireLabel_ = nullptr;
     cocos2d::Label* bottomStatusLabel_ = nullptr;
     cocos2d::Label* feedbackLabel_ = nullptr;
-    cocos2d::DrawNode* progressDraw_ = nullptr;
     cocos2d::DrawNode* curtain_ = nullptr; // 暂停与结算共用的遮罩
     cocos2d::Label* resultTitle_ = nullptr;
     cocos2d::Label* resultText_ = nullptr;
+    cocos2d::Menu* pauseMenu_ = nullptr;
+    cocos2d::Menu* resultMenu_ = nullptr;
+    cocos2d::Node* homePage_ = nullptr;
+    cocos2d::Node* settingsPage_ = nullptr;
+    cocos2d::Node* levelPage_ = nullptr;
+    cocos2d::Label* homeStartLabel_ = nullptr;
+    cocos2d::Label* homeSettingsLabel_ = nullptr;
+    cocos2d::Label* homeExitLabel_ = nullptr;
+    cocos2d::Label* settingsFullscreenLabel_ = nullptr;
+    cocos2d::Label* levelRiceLabel_ = nullptr;
+    cocos2d::Label* levelGrillLabel_ = nullptr;
+    cocos2d::Label* levelConfirmLabel_ = nullptr;
 
     // 移动与按键状态
     float playerX_ = nmk::kLevel1SpawnX;

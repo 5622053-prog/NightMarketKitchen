@@ -38,6 +38,11 @@ constexpr std::size_t kMaxOrders = 3;
 // 订单默认存活秒数；A 也可以在 addOrder 时显式传自己的值
 constexpr float kDefaultOrderSeconds = 45.0f;
 
+// 阶段 7 首轮：开局 1 单、同时 2 单、补单 10 秒；
+// 单料订单 55 秒、多料订单 70 秒。
+constexpr std::size_t kStage7MaxOrders = 2;
+float OrderSecondsForDish(DishId dish);
+
 // 交单结果。失败原因要能直接变成玩家看得懂的提示，界面文案由 A 的 HUD 负责。
 enum class OrderResult : std::uint8_t {
     Ok = 0,
@@ -71,6 +76,10 @@ class OrderBook {
 public:
     // 重开：清空所有订单、分数和订单序号
     void reset();
+
+    // 阶段 7 可在新一局开始前调整同时订单上限；旧自检默认仍用 kMaxOrders。
+    void setMaxOrders(std::size_t maxOrders);
+    std::size_t maxOrders() const { return maxOrders_; }
 
     // 追加一张指定菜的订单；超过上限、无效菜或 0 分菜返回 false，状态不变。
     // timeLimitSeconds <= 0 或非有限值时使用 kDefaultOrderSeconds。
@@ -113,6 +122,7 @@ private:
     std::vector<Order> orders_;
     int score_ = 0;
     std::uint32_t nextOrderId_ = 1;
+    std::size_t maxOrders_ = kMaxOrders;
 };
 
 }  // namespace nmk

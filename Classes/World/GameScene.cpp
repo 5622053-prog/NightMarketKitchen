@@ -299,20 +299,54 @@ bool GameScene::init()
             {
                 f11KeyDown_ = true;
                 toggleFullscreen();
+                refreshProgressBars();
+            }
+            return;
+        }
+        if (inHome_)
+        {
+            if (key == Key::KEY_UP_ARROW)
+            {
+                homeFocus_ = (homeFocus_ + 2) % 3;
+                refreshProgressBars();
+            }
+            else if (key == Key::KEY_DOWN_ARROW)
+            {
+                homeFocus_ = (homeFocus_ + 1) % 3;
+                refreshProgressBars();
+            }
+            else if (key == Key::KEY_ENTER || key == Key::KEY_KP_ENTER || key == Key::KEY_RETURN)
+            {
+                activateHomeFocus();
+            }
+            return;
+        }
+        if (inSettings_)
+        {
+            if (key == Key::KEY_ESCAPE || key == Key::KEY_BACKSPACE)
+            {
+                returnHome();
+            }
+            else if (key == Key::KEY_ENTER || key == Key::KEY_KP_ENTER || key == Key::KEY_RETURN)
+            {
+                toggleFullscreen();
+                refreshProgressBars();
             }
             return;
         }
         if (inLevelMenu_)
         {
-            if (key == Key::KEY_1) startLevel(nmk::LevelId::Rice);
-            else if (key == Key::KEY_2) startLevel(nmk::LevelId::Grill);
+            if (key == Key::KEY_1) selectLevel(nmk::LevelId::Rice);
+            else if (key == Key::KEY_2) selectLevel(nmk::LevelId::Grill);
+            else if (key == Key::KEY_ENTER || key == Key::KEY_KP_ENTER || key == Key::KEY_RETURN)
+                confirmLevel();
+            else if (key == Key::KEY_ESCAPE || key == Key::KEY_BACKSPACE)
+                returnHome();
             return;
         }
         if (key == Key::KEY_M && !round_.playing())
         {
-            inLevelMenu_ = true;
-            stopInput();
-            refreshProgressBars();
+            returnHome();
             return;
         }
         if (key == Key::KEY_R && !resetKeyDown_)
@@ -526,6 +560,8 @@ void GameScene::startLevel(nmk::LevelId level)
         }
     }
     // 切关和同关重开共用清零路径，盘子、食材、时钟与订单不会残留。
+    inHome_ = false;
+    inSettings_ = false;
     inLevelMenu_ = false;
     resetScene();
 }
@@ -548,12 +584,74 @@ void GameScene::toggleFullscreen()
             windowedHeight_ = frame.height;
         }
         desktop->setFullscreen();
+        fullscreen_ = true;
     }
     else
     {
         desktop->setWindowed(static_cast<int>(windowedWidth_), static_cast<int>(windowedHeight_));
+        fullscreen_ = false;
     }
 #endif
+}
+
+void GameScene::openLevelSelect()
+{
+    inHome_ = false;
+    inSettings_ = false;
+    inLevelMenu_ = true;
+    pendingLevel_ = level_;
+    stopInput();
+    refreshProgressBars();
+}
+
+void GameScene::openSettings()
+{
+    inHome_ = false;
+    inSettings_ = true;
+    inLevelMenu_ = false;
+    stopInput();
+    refreshProgressBars();
+}
+
+void GameScene::returnHome()
+{
+    inHome_ = true;
+    inSettings_ = false;
+    inLevelMenu_ = false;
+    stopInput();
+    refreshProgressBars();
+}
+
+void GameScene::selectLevel(nmk::LevelId level)
+{
+    if (inLevelMenu_)
+    {
+        pendingLevel_ = level;
+        refreshProgressBars();
+    }
+}
+
+void GameScene::confirmLevel()
+{
+    if (inLevelMenu_)
+    {
+        startLevel(pendingLevel_);
+    }
+}
+
+void GameScene::activateHomeFocus()
+{
+    if (homeFocus_ == 0)
+        openLevelSelect();
+    else if (homeFocus_ == 1)
+        openSettings();
+    else
+        exitGame();
+}
+
+void GameScene::exitGame()
+{
+    cocos2d::Director::getInstance()->end();
 }
 
 void GameScene::buildStationDecor(const nmk::StationCell& cell)
@@ -731,7 +829,8 @@ void GameScene::addNextOrder()
     const bool grill = level_ == nmk::LevelId::Grill;
     const auto dish = grill ? grillMenu[nextDish_] : menu[nextDish_];
     const int count = static_cast<int>(grill ? grillMenu.size() : menu.size());
-    if (orderBook_.addOrder(dish)) nextDish_ = (nextDish_ + 1) % count;
+    if (orderBook_.addOrder(dish, nmk::OrderSecondsForDish(dish)))
+        nextDish_ = (nextDish_ + 1) % count;
 }
 
 void GameScene::resetScene()
@@ -763,11 +862,11 @@ void GameScene::resetScene()
     returnQueue_.clear();
 
     orderBook_.reset();
+    orderBook_.setMaxOrders(nmk::kStage7MaxOrders);
     servedCount_ = 0;
     nextDish_ = 0;
-    addNextOrder();  // 开局先出两单，第三单错峰进来
-    addNextOrder();
-    refillIn_ = 6.0f;
+    addNextOrder();  // 阶段 7：开局先出一单，满额 2 单时停止补单
+    refillIn_ = 10.0f;
     feedbackText_ = level_ == nmk::LevelId::Grill
         ? "青椒直接烤，牛肉和香菇先切。净盘可放在普通桌上。"
         : "从右下角拿净盘，放到空桌或装盘台。熟菜可直接装进净盘。";
@@ -808,7 +907,7 @@ void GameScene::setMoveKey(cocos2d::EventKeyboard::KeyCode key, bool isPressed)
 void GameScene::update(float dt)
 {
     // 暂停、结算后不推进任何模块。与移动一样，切窗时限制单帧最大步长。
-    if (inLevelMenu_ || !round_.playing()) return;
+    if (inHome_ || inSettings_ || inLevelMenu_ || !round_.playing()) return;
     const float stepDt = round_.advance(std::min(dt, 0.05f));
     const auto oldCount = orderBook_.orderCount();
     orderBook_.update(stepDt);
@@ -827,13 +926,13 @@ void GameScene::update(float dt)
         handleInteract(); // 先移除过期单，再处理交单
         actionMessage = feedbackText_;
     }
-    if (orderBook_.orderCount() < nmk::kMaxOrders)
+    if (orderBook_.orderCount() < orderBook_.maxOrders())
     {
         refillIn_ -= stepDt;
         if (refillIn_ <= 0)
         {
             addNextOrder();
-            refillIn_ = 6.0f;
+            refillIn_ = 10.0f;
         }
     }
 

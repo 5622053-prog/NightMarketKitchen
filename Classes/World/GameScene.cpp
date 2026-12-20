@@ -293,6 +293,15 @@ bool GameScene::init()
     keyboard->onKeyPressed = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
         using Key = cocos2d::EventKeyboard::KeyCode;
+        if (key == Key::KEY_F11)
+        {
+            if (!f11KeyDown_)
+            {
+                f11KeyDown_ = true;
+                toggleFullscreen();
+            }
+            return;
+        }
         if (inLevelMenu_)
         {
             if (key == Key::KEY_1) startLevel(nmk::LevelId::Rice);
@@ -333,6 +342,7 @@ bool GameScene::init()
     keyboard->onKeyReleased = [this](cocos2d::EventKeyboard::KeyCode key, cocos2d::Event*)
     {
         setMoveKey(key, false);
+        if (key == cocos2d::EventKeyboard::KeyCode::KEY_F11) f11KeyDown_ = false;
         if (key == cocos2d::EventKeyboard::KeyCode::KEY_P) pauseKeyDown_ = false;
         if (key == cocos2d::EventKeyboard::KeyCode::KEY_E)
         {
@@ -518,6 +528,32 @@ void GameScene::startLevel(nmk::LevelId level)
     // 切关和同关重开共用清零路径，盘子、食材、时钟与订单不会残留。
     inLevelMenu_ = false;
     resetScene();
+}
+
+void GameScene::toggleFullscreen()
+{
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
+    auto* view = cocos2d::Director::getInstance()->getOpenGLView();
+    auto* desktop = dynamic_cast<cocos2d::GLViewImpl*>(view);
+    if (desktop == nullptr)
+    {
+        return;
+    }
+    if (!desktop->isFullscreen())
+    {
+        const auto frame = view->getFrameSize();
+        if (frame.width > 0 && frame.height > 0)
+        {
+            windowedWidth_ = frame.width;
+            windowedHeight_ = frame.height;
+        }
+        desktop->setFullscreen();
+    }
+    else
+    {
+        desktop->setWindowed(static_cast<int>(windowedWidth_), static_cast<int>(windowedHeight_));
+    }
+#endif
 }
 
 void GameScene::buildStationDecor(const nmk::StationCell& cell)

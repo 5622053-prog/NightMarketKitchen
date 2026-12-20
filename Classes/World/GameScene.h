@@ -61,8 +61,12 @@ private:
     bool buildWorldVisuals(const cocos2d::Size& visibleSize);
     bool buildKitchenVisuals();
     void startLevel(nmk::LevelId level);
+    void toggleFullscreen();
     nmk::LevelId level_ = nmk::LevelId::Rice;
     bool inLevelMenu_ = true;
+    bool f11KeyDown_ = false;
+    float windowedWidth_ = 960.0f;
+    float windowedHeight_ = 640.0f;
     cocos2d::Node* kitchen_ = nullptr; // 只在切换地图时重建，角色和 HUD 复用
     void buildStationDecor(const nmk::StationCell& cell);
     bool buildHudVisuals(const cocos2d::Size& visibleSize);

@@ -6,6 +6,8 @@
   - `411c151` 订单与计分边界测试
   - `02cda3d` 发布包漏图修复
   - `2f1eece` 更新 240 秒与双订单说明
+  - `4db3bea` 自检与发布包验收记录
+- B 分支：`stage8/b-progress`，最新 `9fc8ede`
 - 日期：2026-12-21
 
 ## 一、已通过
@@ -46,7 +48,23 @@ PACKAGE_OK            NightMarketKitchen-Stage8.zip
 PACKAGE_VERIFY_OK     exe、home_fade、模型、README、VERSION、licenses 均存在
 ```
 
-## 二、仍待人工验收
+## 二、B 的连续进度验收（C 在整合后复测）
+
+B 的 `stage8/b-progress` 已推送，A 须先合 B 再合 C。B 用新的进度控件替代阶段 7 的旧火候文字：
+
+- 两处加热位同时显示进度；
+- 空位隐藏；
+- 放入后增长，走远仍可看到两处火候；
+- 分次加料按最慢一份计算；
+- 全熟显示“可取”；
+- 焦食显示“已焦/可清理”；
+- 取走/清理后对应进度清空，另一处继续；
+- 砧板、水槽进度；
+- 不遮挡订单卡、角色和底部提示。
+
+C 不再修改 `GameHud.cpp` 里的进度控件，也不恢复旧的 `fireLabel_`。
+
+## 三、仍待人工验收
 
 - 7 / 8 / 9 分结果页：未达标 / 达标 / 达标；
 - 提前到 8 分不结束，继续得分不封顶；
@@ -57,9 +75,9 @@ PACKAGE_VERIFY_OK     exe、home_fade、模型、README、VERSION、licenses 均
 - 两单、双锅加热暂停 5 秒后继续，订单/加工/洗盘不偷跑；
 - 最终整合后的候选包异机解压验证。
 
-## 三、仍待整合
+## 四、仍待整合
 
-- B 的 `stage8/b-progress` 尚未看到；
+- B 的 `stage8/b-progress` 最新 `9fc8ede` 已推送，等待 A 合入；
 - A 必须先合 B，再合 C；
 - 最终 Release 要在 A 整合后从 `release/stage8-final` 重新构建；
 - 当前 C 分支的 Stage8 包不能作为最终提交包；

@@ -357,6 +357,46 @@ bool RunStage4OrderSelfCheck() {
     check(book.orderTimeLimitAt(0) == kDefaultOrderSeconds,
           "case20 infinite limit uses the default");
 
+    // ---- 21. 阶段 8：两单上限、不同菜只消对应单、重复按 E 不得分 ----
+    book.reset();
+    plates.reset();
+    book.setMaxOrders(kStage7MaxOrders);
+    check(book.addOrder(DishId::FriedEgg, 20.0f), "case21 first order accepted under cap 2");
+    check(book.addOrder(DishId::FriedRice, 30.0f), "case21 second order accepted under cap 2");
+    check(!book.addOrder(DishId::EggFriedRice, 40.0f),
+          "case21 third order is refused under the playable cap of 2");
+    check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
+          "case21 cooked egg placed for the first order");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
+          "case21 serving one order scores only that dish");
+    check(book.orderCount() == 1u && book.orderDishAt(0) == DishId::FriedRice,
+          "case21 the other order remains");
+    check(book.orderRemainingAt(0) == 30.0f,
+          "case21 the other order keeps its own countdown");
+    check(book.tryServe(0, plates) == OrderResult::PlateNotLoaded && book.score() == kFriedEggScore,
+          "case21 pressing serve again with the same plate does not score");
+    book.setMaxOrders(kMaxOrders);
+
+    // ---- 22. 同菜两单：第一单过期后只能匹配有效的第二单 ----
+    book.reset();
+    plates.reset();
+    check(book.addOrder(DishId::FriedEgg, 5.0f), "case22 first egg order inserted");
+    check(book.addOrder(DishId::FriedEgg, 30.0f), "case22 second egg order inserted");
+    book.update(6.0f);
+    check(book.orderCount() == 1u && book.orderIdAt(0) == 2u,
+          "case22 expired first egg order is removed");
+    check(plates.tryPlate(0, kCookedEggTag) == PlateResult::Ok,
+          "case22 cooked egg placed for the valid second order");
+    check(book.tryServe(0, plates) == OrderResult::Ok && book.score() == kFriedEggScore,
+          "case22 only the valid second order is served");
+    check(book.orderCount() == 0u, "case22 both egg orders are now consumed or expired");
+
+    // ---- 23. 阶段 8：单料/多料订单时长 ----
+    check(OrderSecondsForDish(DishId::FriedEgg) == 55.0f,
+          "case23 single-ingredient order is 55 seconds");
+    check(OrderSecondsForDish(DishId::BeefEggFriedRice) == 70.0f,
+          "case23 multi-ingredient order is 70 seconds");
+
     std::printf("[summary] %d checks, %d failed\n", g_checks, g_failures);
     if (g_failures == 0) {
         std::printf("SELFCHECK PASS\n");

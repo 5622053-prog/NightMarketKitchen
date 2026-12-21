@@ -24,7 +24,7 @@ Windows Release 包完整解压后运行 `NightMarketKitchen.exe`。保留旁边
 | Enter / ↑↓ | 主页确认/选择，选关确认 |
 | 鼠标 | 主页、设置、选关、暂停和结算页面的按钮 |
 
-空净盘可放到普通桌或装盘台，也可端着净盘对准锅、烤位或桌上熟食直接装盘。两份原料的菜在同一个加热位制作。焦食可以装盘，出餐不给分，倒掉后原盘可以洗净再用。
+空净盘可放到普通桌或装盘台，也可端着净盘对准锅、烤位或桌上熟食直接装盘。多种原料的菜在同一个加热位制作。焦食可以装盘，出餐不给分，倒掉后原盘可以洗净再用。
 
 ## 从源码构建
 
@@ -48,6 +48,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps
 默认写入 `build/dist`，可通过 `-OutputDirectory` 更改。不同候选包用不同 `-PackageName`，便于按提交号核对试玩反馈。制作团队正式提交包时，先在对应源码提交构建，再运行打包脚本。
 
 ## 项目材料
+
+- [第八阶段整合与验收](docs/checks/STAGE8_A.md)
 
 - [架构、三项 C++ 特性与答辩演示](docs/PROJECT.md)
 - [第五阶段验收](docs/checks/STAGE5.md)

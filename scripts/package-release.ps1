@@ -66,10 +66,7 @@ Compress-Archive -LiteralPath $target -DestinationPath $archive
 Write-Host "PACKAGE_OK: $archive"
 
 # Verify the archive itself, including the home page gradient that is not under stall/.
-$verify = Join-Path $OutputDirectory ($PackageName + '-verify')
-if (Test-Path -LiteralPath $verify) {
-    Remove-Item -LiteralPath $verify -Recurse -Force
-}
+$verify = Join-Path $OutputDirectory ($PackageName + '-verify-' + [guid]::NewGuid().ToString('N'))
 Expand-Archive -Path $archive -DestinationPath $verify
 $extracted = Join-Path $verify $PackageName
 foreach ($requiredPath in @(
@@ -85,4 +82,8 @@ foreach ($requiredPath in @(
     }
 }
 Write-Host "PACKAGE_VERIFY_OK: $archive"
-Remove-Item -LiteralPath $verify -Recurse -Force
+$base = (Resolve-Path -LiteralPath $OutputDirectory).Path
+$verified = (Resolve-Path -LiteralPath $verify).Path
+if ((Split-Path -Parent $verified) -eq $base -and (Split-Path -Leaf $verified) -like "$PackageName-verify-*") {
+    Remove-Item -LiteralPath $verified -Recurse -Force
+}

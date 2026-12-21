@@ -1,0 +1,36 @@
+newmtl rice_raw_rice
+Ka 0.200000 0.200000 0.200000
+Kd 0.909804 0.843137 0.690196
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd rice_raw_rice.png
+
+newmtl rice_raw_grain
+Ka 0.200000 0.200000 0.200000
+Kd 1.000000 0.941176 0.843137
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd rice_raw_grain.png
+
+newmtl egg_burnt_egg_white
+Ka 0.200000 0.200000 0.200000
+Kd 0.290196 0.231373 0.207843
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd egg_burnt_egg_white.png
+
+newmtl egg_burnt_egg_yolk
+Ka 0.200000 0.200000 0.200000
+Kd 0.164706 0.129412 0.113725
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd egg_burnt_egg_yolk.png
+

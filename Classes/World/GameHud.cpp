@@ -15,6 +15,10 @@ const Color4F panel(43.0f / 255.0f, 34.0f / 255.0f, 49.0f / 255.0f, 0.96f);
 const Color4F ticket(255.0f / 255.0f, 240.0f / 255.0f, 215.0f / 255.0f, 1.0f);
 const Color4F ticketShadow(0.0f, 0.0f, 0.0f, 0.28f);
 const Color4F ticketBorder(0.45f, 0.31f, 0.22f, 1.0f);
+const Color4F barTrack(0.08f, 0.14f, 0.16f, 1.0f);
+const Color4F heatAmber(1.0f, 0.67f, 0.26f, 1.0f);
+const Color4F heatGreen(0.25f, 0.82f, 0.63f, 1.0f);
+const Color4F heatRed(1.0f, 0.32f, 0.24f, 1.0f);
 
 // 只描述操作，是否匹配仍由 C 的 CheckRecipe 判断。
 const char* Directions(nmk::DishId id)
@@ -67,6 +71,9 @@ bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
     if (!background || !curtain_) return false;
     hudRoot_->addChild(background, 2);
     hudRoot_->addChild(curtain_, 8);
+    progressDraw_ = DrawNode::create();
+    if (!progressDraw_) return false;
+    hudRoot_->addChild(progressDraw_, 3);
 
     bool ok = true;
     auto label = [this, &ok](float x, float y, float size, Color3B color,
@@ -104,7 +111,25 @@ bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
     background->drawSolidRect({0,0},{960,64},panel);
     bottomStatusLabel_ = label(480,43,16,cream);
     feedbackLabel_ = label(480,18,15,gold);
-    fireLabel_ = label(480,84,16,gold);
+
+    // 两处加热位、砧板和水槽各创建一次进度标签，位置每帧跟随对应工位。
+    auto makeProgressLabel = [&]() -> Label*
+    {
+        auto* node = label(0.0f, 0.0f, 10, gold);
+        if (node)
+        {
+            node->setAlignment(TextHAlignment::CENTER);
+            node->setLineHeight(10.0f);
+            node->setVisible(false);
+        }
+        return node;
+    };
+    for (int i = 0; i < 2; ++i)
+    {
+        wokProgressLabels_[i] = makeProgressLabel();
+    }
+    boardProgressLabel_ = makeProgressLabel();
+    sinkProgressLabel_ = makeProgressLabel();
 
     // 阶段 7：主页 / 设置 / 选摊三层。按钮用 MenuItemLabel，鼠标和键盘都走同一组回调。
     auto makeText = [&ok](const char* text, float size, Color3B color) -> Label*
@@ -347,36 +372,112 @@ void GameScene::refreshProgressBars()
         timesHud_[i]->setColor(left < 10 ? Color3B(191, 68, 53) : Color3B(91, 60, 47));
     }
 
-    // 火候只在面对非空锅/烤位时显示，空锅不显示进度。
-    int selectedWok = -1;
-    if (selectedStationIndex_ >= 0 &&
-        selectedStationIndex_ < static_cast<int>(stations_.size()))
+    // 加热位、砧板和水槽共用一个进度绘制节点；空位隐藏，读各自数据。
+    if (progressDraw_)
     {
-        const auto& station = stations_[selectedStationIndex_];
-        if ((station.kind == nmk::StationKind::Wok || station.kind == nmk::StationKind::Grill) &&
-            station.subIndex >= 0 && station.subIndex < 2)
+        progressDraw_->clear();
+        const auto winSize = cocos2d::Director::getInstance()->getWinSize();
+
+        // 把标签和进度条投影到对应工位前方，避免每帧重建节点。
+        auto drawProgressTag = [&](cocos2d::Label* stateLabel,
+                                   const cocos2d::Vec3& anchor,
+                                   const std::string& name,
+                                   const char* state,
+                                   float progress,
+                                   const Color4F& fill,
+                                   const Color3B& textColor)
         {
-            selectedWok = station.subIndex;
+            const cocos2d::Vec2 projected = worldCamera_ != nullptr
+                ? worldCamera_->project(anchor)
+                : cocos2d::Vec2(winSize.width * 0.5f, winSize.height * 0.5f);
+            const float x = projected.x;
+            const float y = winSize.height - projected.y;
+
+            // 半透明底板保证进度条和状态文字在浅色地面上仍然清晰。
+            RoundedRect(progressDraw_,
+                        Rect(x - 31.0f, y - 36.0f, 62.0f, 40.0f),
+                        6.0f, Color4F(0.05f, 0.04f, 0.06f, 0.72f));
+            progressDraw_->drawSolidRect({x - 26.0f, y - 3.5f},
+                                         {x + 26.0f, y + 3.5f}, barTrack);
+            if (progress > 0.0f)
+            {
+                progressDraw_->drawSolidRect(
+                    {x - 26.0f, y - 3.5f},
+                    {x - 26.0f + 52.0f * progress, y + 3.5f}, fill);
+            }
+
+            if (stateLabel)
+            {
+                stateLabel->setString(name + "\n" + state);
+                stateLabel->setColor(textColor);
+                stateLabel->setPosition(x, y - 19.0f);
+                stateLabel->setVisible(true);
+            }
+        };
+
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* stateLabel = wokProgressLabels_[i];
+            const auto& wok = woks_[i];
+            if (wok.IsEmpty())
+            {
+                if (stateLabel) stateLabel->setVisible(false);
+                continue;
+            }
+
+            const bool burnt = wok.HasBurnt();
+            const bool cooked = wok.AllCooked();
+            const char* state = burnt ? "已焦/可清理" : cooked ? "可取" : "加热中";
+            const float rawProgress = (burnt || cooked) ? 1.0f : wok.CookProgress();
+            const float progress = std::max(0.0f, std::min(1.0f, rawProgress));
+            const Color4F fill = burnt ? heatRed : cooked ? heatGreen : heatAmber;
+            const Color3B textColor = burnt ? Color3B(255, 82, 61) :
+                cooked ? mint : gold;
+            if (stateLabel != nullptr)
+            {
+                // “已焦/可清理”比其余状态长，烧焦时缩一号字避免超出标签底板。
+                const float fontSize = burnt ? 9.0f : 10.0f;
+                stateLabel->setSystemFontSize(fontSize);
+                stateLabel->setLineHeight(fontSize);
+            }
+            drawProgressTag(stateLabel,
+                            {wokPositions_[i].x, 0.42f, wokPositions_[i].z + 0.52f},
+                            std::to_string(i + 1) + nmk::HeaterSuffix(level_),
+                            state, progress, fill, textColor);
         }
-    }
-    if (fireLabel_)
-    {
-        if (selectedWok >= 0 && !woks_[selectedWok].IsEmpty())
+
+        // 砧板：按住 F 时增长，松开或走开只停推进，进度条保留。
+        if (board_.IsEmpty())
         {
-            const auto& wok = woks_[selectedWok];
-            const char* state = wok.HasBurnt() ? "焦" :
-                                wok.AllCooked() ? "全熟" :
-                                (level_ == nmk::LevelId::Grill ? "烤制" : "炒制");
-            fireLabel_->setString(std::to_string(selectedWok + 1) + nmk::HeaterSuffix(level_) +
-                                  " · " + state);
-            fireLabel_->setColor(wok.HasBurnt() ? Color3B(255, 82, 61) :
-                                 wok.AllCooked() ? Color3B(64, 209, 160) :
-                                 Color3B(255, 171, 66));
-            fireLabel_->setVisible(true);
+            if (boardProgressLabel_) boardProgressLabel_->setVisible(false);
         }
         else
         {
-            fireLabel_->setVisible(false);
+            const bool done = board_.IsCut();
+            const float progress = std::max(0.0f, std::min(1.0f, board_.CutProgress()));
+            drawProgressTag(boardProgressLabel_,
+                            {boardX_, 0.42f, boardZ_ + 0.52f}, "砧板",
+                            done ? "已切好" : "切配中", progress,
+                            done ? heatGreen : heatAmber, done ? mint : gold);
+        }
+
+        // 水槽：先判断有没有盘，再按洗盘总时长换算比例。
+        const nmk::PlateId sinkId = plateSystem_.sinkPlate();
+        if (sinkId == nmk::kInvalidPlateId)
+        {
+            if (sinkProgressLabel_) sinkProgressLabel_->setVisible(false);
+        }
+        else
+        {
+            const float duration = plateSystem_.washDuration();
+            const float rawProgress = duration > 0.0f
+                ? plateSystem_.washProgress(sinkId) / duration : 0.0f;
+            const float progress = std::max(0.0f, std::min(1.0f, rawProgress));
+            const bool done = rawProgress >= 1.0f;
+            drawProgressTag(sinkProgressLabel_,
+                            {sinkX_, 0.42f, sinkZ_ + 0.52f}, "水槽",
+                            done ? "已洗净" : "洗盘中", progress,
+                            done ? heatGreen : heatAmber, done ? mint : gold);
         }
     }
 

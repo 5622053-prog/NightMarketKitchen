@@ -125,6 +125,23 @@ std::string ModelPathForDish(nmk::DishId dish)
     }
 }
 
+std::string ModelPathForDishFood(nmk::DishId dish)
+{
+    switch (dish)
+    {
+    case nmk::DishId::FriedEgg: return "stall/dish_food_fried_egg.obj";
+    case nmk::DishId::FriedRice: return "stall/dish_food_fried_rice.obj";
+    case nmk::DishId::EggFriedRice: return "stall/dish_food_egg_fried_rice.obj";
+    case nmk::DishId::BeefFriedRice: return "stall/dish_food_beef_fried_rice.obj";
+    case nmk::DishId::BeefEggFriedRice: return "stall/dish_food_beef_egg_fried_rice.obj";
+    case nmk::DishId::GrilledPepper: return "stall/dish_food_grilled_pepper.obj";
+    case nmk::DishId::GrilledMushroom: return "stall/dish_food_grilled_mushroom.obj";
+    case nmk::DishId::PepperBeefSkewer: return "stall/dish_food_pepper_beef_skewer.obj";
+    case nmk::DishId::MushroomBeefSkewer: return "stall/dish_food_mushroom_beef_skewer.obj";
+    default: return "";
+    }
+}
+
 std::string ModelPathForPiece(const nmk::FoodPiece& piece)
 {
     const bool cut = piece.cut == nmk::CutState::Cuted;
@@ -149,6 +166,105 @@ std::string ModelPathForPiece(const nmk::FoodPiece& piece)
     return "";
 }
 
+std::string IngredientToken(nmk::IngredientId id)
+{
+    switch (id)
+    {
+    case nmk::IngredientId::Rice: return "rice";
+    case nmk::IngredientId::Egg: return "egg";
+    case nmk::IngredientId::Beef: return "beef";
+    case nmk::IngredientId::Pepper: return "pepper";
+    case nmk::IngredientId::Mushroom: return "mushroom";
+    }
+    return "";
+}
+
+std::string CookToken(nmk::CookState cook)
+{
+    switch (cook)
+    {
+    case nmk::CookState::Raw: return "raw";
+    case nmk::CookState::Cooked: return "cooked";
+    case nmk::CookState::Burnt: return "burnt";
+    }
+    return "";
+}
+
+bool IsComboModelSupported(int mask)
+{
+    constexpr int kRice = 1 << static_cast<int>(nmk::IngredientId::Rice);
+    constexpr int kEgg = 1 << static_cast<int>(nmk::IngredientId::Egg);
+    constexpr int kBeef = 1 << static_cast<int>(nmk::IngredientId::Beef);
+    constexpr int kPepper = 1 << static_cast<int>(nmk::IngredientId::Pepper);
+    constexpr int kMushroom = 1 << static_cast<int>(nmk::IngredientId::Mushroom);
+    switch (mask)
+    {
+    // 第一关：米饭、鸡蛋、牛肉可以出现的 2~3 料组合。
+    case kRice | kEgg:
+    case kRice | kBeef:
+    case kEgg | kBeef:
+    case kRice | kEgg | kBeef:
+    // 第二关：牛肉、青椒、香菇可以出现的 2~3 料组合。
+    case kBeef | kPepper:
+    case kBeef | kMushroom:
+    case kPepper | kMushroom:
+    case kBeef | kPepper | kMushroom:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// 多料中间状态：按固定食材顺序拼出 mix_<食材>_<生/熟/焦>... 的模型名。
+std::string ModelPathForCombo(const nmk::Item& item)
+{
+    if (item.kind != nmk::Item::Kind::Piece || item.count < 2 || item.count > 3)
+    {
+        return "";
+    }
+
+    int mask = 0;
+    for (int i = 0; i < item.count; ++i)
+    {
+        const int bit = 1 << static_cast<int>(item.parts[i].id);
+        if (mask & bit)
+        {
+            return "";
+        }
+        mask |= bit;
+    }
+    if (!IsComboModelSupported(mask))
+    {
+        return "";
+    }
+
+    const nmk::IngredientId order[] = {
+        nmk::IngredientId::Rice,
+        nmk::IngredientId::Egg,
+        nmk::IngredientId::Beef,
+        nmk::IngredientId::Pepper,
+        nmk::IngredientId::Mushroom,
+    };
+
+    std::string path = "stall/mix";
+    for (nmk::IngredientId id : order)
+    {
+        for (int i = 0; i < item.count; ++i)
+        {
+            if (item.parts[i].id != id)
+            {
+                continue;
+            }
+            path += "_";
+            path += IngredientToken(id);
+            path += "_";
+            path += CookToken(item.parts[i].cook);
+        }
+    }
+    path += ".obj";
+    return path;
+}
+
 std::string ModelPathForItem(const nmk::Item& item)
 {
     if (item.kind == nmk::Item::Kind::Dish)
@@ -158,9 +274,55 @@ std::string ModelPathForItem(const nmk::Item& item)
     if ((item.kind == nmk::Item::Kind::Piece || item.kind == nmk::Item::Kind::Skewer) &&
         item.count > 0)
     {
+        if (item.kind == nmk::Item::Kind::Piece && item.count > 1)
+        {
+            // 多料全部熟透且已经组成一道菜时，显示该菜的成品菜形；
+            // 仍缺料、半熟或烧焦时，才显示多料中间状态组合模型。
+            bool allCooked = true;
+            for (int i = 0; i < item.count; ++i)
+            {
+                if (item.parts[i].cook != nmk::CookState::Cooked)
+                {
+                    allCooked = false;
+                    break;
+                }
+            }
+            if (allCooked)
+            {
+                const auto match = nmk::CheckRecipe(item);
+                if (match.result == nmk::RecipeResult::Ok)
+                {
+                    const std::string dishFood = ModelPathForDishFood(match.dish);
+                    if (!dishFood.empty())
+                    {
+                        return dishFood;
+                    }
+                }
+            }
+
+            const std::string combo = ModelPathForCombo(item);
+            if (!combo.empty())
+            {
+                return combo;
+            }
+        }
         return ModelPathForPiece(item.parts[0]);
     }
     return "";
+}
+
+std::string ModelPathForWokItem(const nmk::Item& item)
+{
+    // 生鸡蛋只有入锅后才呈现破壳摊开的样子，原料箱里仍保留完整蛋形。
+    // 多料组合必须走组合模型，不能被第一份生鸡蛋的单独模型覆盖。
+    if ((item.kind == nmk::Item::Kind::Piece || item.kind == nmk::Item::Kind::Skewer) &&
+        item.count == 1 &&
+        item.parts[0].id == nmk::IngredientId::Egg &&
+        item.parts[0].cook == nmk::CookState::Raw)
+    {
+        return "stall/egg_raw_cracked.obj";
+    }
+    return ModelPathForItem(item);
 }
 
 std::string ModelPathForPlate(const nmk::PlateSystem& plates, nmk::PlateId id)
@@ -417,6 +579,7 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
     cam->setCameraFlag(cocos2d::CameraFlag::USER1);
     cam->setDepth(-1);
     addChild(cam);
+    worldCamera_ = cam;
 
     world_ = cocos2d::Node::create();
     if (world_ == nullptr)
@@ -669,14 +832,14 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
     {
         baseColor = cocos2d::Color3B(70, 122, 127);
     }
-    else if (cell.kind == nmk::StationKind::TrashBin)
-    {
-        baseColor = cocos2d::Color3B(76, 80, 86);
-    }
 
-    CreateShape(kitchen_, false, {x, 0.28f, z}, {0.94f, 0.56f, 0.94f}, baseColor);
-    CreateShape(kitchen_, false, {x, 0.60f, z}, {0.94f, 0.09f, 0.94f},
-                grill ? cocos2d::Color3B(206, 190, 168) : cocos2d::Color3B(255, 240, 215));
+    // 垃圾桶直接放在地面上，不再额外生成台面方块。
+    if (cell.kind != nmk::StationKind::TrashBin)
+    {
+        CreateShape(kitchen_, false, {x, 0.28f, z}, {0.94f, 0.56f, 0.94f}, baseColor);
+        CreateShape(kitchen_, false, {x, 0.60f, z}, {0.94f, 0.09f, 0.94f},
+                    grill ? cocos2d::Color3B(206, 190, 168) : cocos2d::Color3B(255, 240, 215));
+    }
 
     switch (cell.kind)
     {
@@ -717,8 +880,8 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         boardZ_ = z;
         boardFood_ = CreateShape(kitchen_, false, {x, 0.81f, z}, {0.42f, 0.16f, 0.32f},
                                  cocos2d::Color3B(185, 64, 48));
-        CreateShape(kitchen_, false, {x, 0.69f, z}, {0.67f, 0.08f, 0.50f},
-                    cocos2d::Color3B(174, 115, 60));
+        CreateModel(kitchen_, "stall/cutting_board.obj", {x, 0.65f, z},
+                    {1.0f, 1.0f, 1.0f});
         break;
     case nmk::StationKind::Grill:
     case nmk::StationKind::Wok:
@@ -773,10 +936,8 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         platingPlateNode_ = nullptr;
         break;
     case nmk::StationKind::TrashBin:
-        CreateShape(kitchen_, true, {x, 0.70f, z}, {0.62f, 0.14f, 0.62f},
-                    cocos2d::Color3B(44, 47, 52));
-        CreateShape(kitchen_, false, {x, 0.65f, z}, {0.58f, 0.04f, 0.58f},
-                    cocos2d::Color3B(210, 92, 62));
+        CreateModel(kitchen_, "stall/trash_bin.obj", {x, 0.0f, z},
+                    {1.0f, 1.0f, 1.0f});
         break;
     case nmk::StationKind::DirtyReturn:
         CreateShape(kitchen_, false, {x, 0.66f, z}, {0.70f, 0.04f, 0.60f},
@@ -789,8 +950,8 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         }
         break;
     case nmk::StationKind::WashSink:
-        CreateShape(kitchen_, true, {x, 0.68f, z}, {0.74f, 0.09f, 0.62f},
-                    cocos2d::Color3B(94, 174, 186));
+        CreateModel(kitchen_, "stall/wash_sink.obj", {x, 0.645f, z},
+                    {1.0f, 1.0f, 1.0f});
         sinkX_ = x;
         sinkZ_ = z;
         sinkPlateNode_ = CreateModel(kitchen_, "stall/plate_dirty.obj",
@@ -1693,7 +1854,7 @@ void GameScene::refreshVisuals()
     for (int i = 0; i < 2; ++i)
     {
         const nmk::Item* p = woks_[i].Peek();
-        EnsureModel(wokFoodNodes_[i], world_, p != nullptr ? ModelPathForItem(*p) : "",
+        EnsureModel(wokFoodNodes_[i], world_, p != nullptr ? ModelPathForWokItem(*p) : "",
                     wokPositions_[i], {1.2f, 1.2f, 1.2f});
     }
 
@@ -1745,8 +1906,10 @@ void GameScene::refreshVisuals()
         if (hasTarget)
         {
             const nmk::StationCell& target = stations_[selectedStationIndex_];
+            // 垃圾桶直接落地，选中框也跟着落到地面，避免悬在桶口上方。
+            const float markerY = target.kind == nmk::StationKind::TrashBin ? 0.02f : 0.65f;
             markerRing_->setPosition3D(
-                {static_cast<float>(target.col), 0.65f, static_cast<float>(target.row)});
+                {static_cast<float>(target.col), markerY, static_cast<float>(target.row)});
         }
     }
 

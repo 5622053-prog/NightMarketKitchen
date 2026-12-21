@@ -354,7 +354,6 @@ std::string ModelPathForPlate(const nmk::PlateSystem& plates, nmk::PlateId id)
 
 using nmk::DishName;
 using nmk::PieceName;
-// === [本步新增：第六阶段操作提示] begin ===
 
 bool HasBurntIngredient(const nmk::Item& food)
 {
@@ -367,7 +366,6 @@ bool IsPlateable(const nmk::Item& food)
 {
     return HasBurntIngredient(food) || nmk::CheckRecipe(food).result == nmk::RecipeResult::Ok;
 }
-// === [本步新增：第六阶段操作提示] end ===
 std::string DescribeFoodItem(const nmk::Item& item)
 {
     if (item.kind == nmk::Item::Kind::Dish) return DishName(item.dish);
@@ -1069,6 +1067,8 @@ void GameScene::update(float dt)
 {
     // 暂停、结算后不推进任何模块。与移动一样，切窗时限制单帧最大步长。
     if (inHome_ || inSettings_ || inLevelMenu_ || !round_.playing()) return;
+    // === [本步新增：第八阶段整合说明] begin ===
+    // 所有模块共用同一段有效时间。先移除超时单，再消费 E 键请求，避免压秒重复结算。
     const float stepDt = round_.advance(std::min(dt, 0.05f));
     const auto oldCount = orderBook_.orderCount();
     orderBook_.update(stepDt);
@@ -1102,6 +1102,7 @@ void GameScene::update(float dt)
     const float len = std::sqrt(dx * dx + dz * dz);
     if (len > 0.0f)
     {
+        // 方向归一化保证斜走等速；X、Z 分开判碰撞，沿墙的方向仍能移动。
         faceX_ = dx / len;
         faceZ_ = dz / len;
         const float step = kPlayerSpeed * stepDt;
@@ -1185,6 +1186,7 @@ void GameScene::update(float dt)
         refreshVisuals();
     }
     refreshProgressBars();
+    // === [本步新增：第八阶段整合说明] end ===
 }
 
 void GameScene::syncReturnedPlates()
@@ -1444,9 +1446,7 @@ bool GameScene::tryPlateFood(nmk::PlateId plateId, const nmk::Item& food)
     }
 
     // 一份食材里有焦料，整份标为焦食，不会匹配任何有效订单。
-    // === [本步新增：第六阶段操作提示] begin ===
     if (HasBurntIngredient(food))
-    // === [本步新增：第六阶段操作提示] end ===
     {
         const auto tag = nmk::MakeTag(nmk::DishId::BurntFood, nmk::CookState::Burnt);
         if (plateSystem_.tryPlate(plateId, tag) != nmk::PlateResult::Ok)
@@ -1930,10 +1930,8 @@ void GameScene::refreshVisuals()
             handStr = "手持   " + DescribePlate(heldPlateId_, plateSystem_);
         }
 
-        // === [本步新增：第六阶段操作提示] begin ===
         const bool holdingCleanPlate = handKind_ == HandKind::Plate &&
             plateSystem_.state(heldPlateId_) == nmk::PlateState::Free;
-        // === [本步新增：第六阶段操作提示] end ===
         std::string targetStr = "附近无工位";
         if (hasTarget)
         {
@@ -1944,22 +1942,18 @@ void GameScene::refreshVisuals()
                 targetStr += " #" + std::to_string(target.subIndex + 1);
                 if (!emptyTables_[target.subIndex].IsEmpty())
                 {
-                    // === [本步新增：第六阶段操作提示] begin ===
                     const auto& food = *emptyTables_[target.subIndex].Peek();
                     targetStr += " [" + DescribeFoodItem(food) + "]";
                     if (holdingCleanPlate && IsPlateable(food))
                         targetStr += "  E 装盘";
-                    // === [本步新增：第六阶段操作提示] end ===
                 }
                 else if (tablePlateIds_[target.subIndex] != nmk::kInvalidPlateId)
                 {
                     targetStr += " [" + DescribePlate(tablePlateIds_[target.subIndex], plateSystem_) + "]";
                     if (handKind_ == HandKind::Food &&
-                        // === [本步新增：第六阶段操作提示] begin ===
                         plateSystem_.state(tablePlateIds_[target.subIndex]) == nmk::PlateState::Free &&
                         IsPlateable(heldFood_))
                         targetStr += "  E 装盘";
-                        // === [本步新增：第六阶段操作提示] end ===
                 }
                 else
                 {
@@ -1983,22 +1977,18 @@ void GameScene::refreshVisuals()
                     targetStr += PieceName(p->parts[j]);
                 }
                 targetStr += "]";
-                // === [本步新增：第六阶段操作提示] begin ===
                 if (p != nullptr && holdingCleanPlate && IsPlateable(*p))
                     targetStr += "  E 装盘";
-                // === [本步新增：第六阶段操作提示] end ===
             }
             else if (target.kind == nmk::StationKind::PlatingStation)
             {
                 targetStr += platingStation_.HasPlate()
                                  ? (" [" + DescribePlate(platingStation_.PlateOnStation(), plateSystem_) + "]")
                                  : " [空]";
-                // === [本步新增：第六阶段操作提示] begin ===
                 if (handKind_ == HandKind::Food && platingStation_.HasPlate() &&
                     plateSystem_.state(platingStation_.PlateOnStation()) == nmk::PlateState::Free &&
                     IsPlateable(heldFood_))
                     targetStr += "  E 装盘";
-                // === [本步新增：第六阶段操作提示] end ===
             }
             else if (target.kind == nmk::StationKind::DirtyReturn)
             {

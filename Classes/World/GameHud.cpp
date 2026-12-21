@@ -15,6 +15,10 @@ const Color4F panel(43.0f / 255.0f, 34.0f / 255.0f, 49.0f / 255.0f, 0.96f);
 const Color4F ticket(255.0f / 255.0f, 240.0f / 255.0f, 215.0f / 255.0f, 1.0f);
 const Color4F ticketShadow(0.0f, 0.0f, 0.0f, 0.28f);
 const Color4F ticketBorder(0.45f, 0.31f, 0.22f, 1.0f);
+const Color4F barTrack(0.08f, 0.14f, 0.16f, 1.0f);
+const Color4F heatAmber(1.0f, 0.67f, 0.26f, 1.0f);
+const Color4F heatGreen(0.25f, 0.82f, 0.63f, 1.0f);
+const Color4F heatRed(1.0f, 0.32f, 0.24f, 1.0f);
 
 // 只描述操作，是否匹配仍由 C 的 CheckRecipe 判断。
 const char* Directions(nmk::DishId id)
@@ -67,6 +71,9 @@ bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
     if (!background || !curtain_) return false;
     hudRoot_->addChild(background, 2);
     hudRoot_->addChild(curtain_, 8);
+    wokProgressDraw_ = DrawNode::create();
+    if (!wokProgressDraw_) return false;
+    hudRoot_->addChild(wokProgressDraw_, 3);
 
     bool ok = true;
     auto label = [this, &ok](float x, float y, float size, Color3B color,
@@ -104,7 +111,14 @@ bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
     background->drawSolidRect({0,0},{960,64},panel);
     bottomStatusLabel_ = label(480,43,16,cream);
     feedbackLabel_ = label(480,18,15,gold);
-    fireLabel_ = label(480,84,16,gold);
+
+    // 两处加热位各创建一次进度标签，空位时隐藏。
+    for (int i = 0; i < 2; ++i)
+    {
+        const float x = i == 0 ? 110.0f : 850.0f;
+        wokProgressLabels_[i] = label(x, 42, 13, gold);
+        if (wokProgressLabels_[i]) wokProgressLabels_[i]->setVisible(false);
+    }
 
     // 阶段 7：主页 / 设置 / 选摊三层。按钮用 MenuItemLabel，鼠标和键盘都走同一组回调。
     auto makeText = [&ok](const char* text, float size, Color3B color) -> Label*
@@ -347,36 +361,45 @@ void GameScene::refreshProgressBars()
         timesHud_[i]->setColor(left < 10 ? Color3B(191, 68, 53) : Color3B(91, 60, 47));
     }
 
-    // 火候只在面对非空锅/烤位时显示，空锅不显示进度。
-    int selectedWok = -1;
-    if (selectedStationIndex_ >= 0 &&
-        selectedStationIndex_ < static_cast<int>(stations_.size()))
+    // 两处加热位常驻显示；空位隐藏，读取每口锅最慢一份食材的进度。
+    if (wokProgressDraw_)
     {
-        const auto& station = stations_[selectedStationIndex_];
-        if ((station.kind == nmk::StationKind::Wok || station.kind == nmk::StationKind::Grill) &&
-            station.subIndex >= 0 && station.subIndex < 2)
+        wokProgressDraw_->clear();
+        for (int i = 0; i < 2; ++i)
         {
-            selectedWok = station.subIndex;
-        }
-    }
-    if (fireLabel_)
-    {
-        if (selectedWok >= 0 && !woks_[selectedWok].IsEmpty())
-        {
-            const auto& wok = woks_[selectedWok];
-            const char* state = wok.HasBurnt() ? "焦" :
-                                wok.AllCooked() ? "全熟" :
-                                (level_ == nmk::LevelId::Grill ? "烤制" : "炒制");
-            fireLabel_->setString(std::to_string(selectedWok + 1) + nmk::HeaterSuffix(level_) +
-                                  " · " + state);
-            fireLabel_->setColor(wok.HasBurnt() ? Color3B(255, 82, 61) :
-                                 wok.AllCooked() ? Color3B(64, 209, 160) :
-                                 Color3B(255, 171, 66));
-            fireLabel_->setVisible(true);
-        }
-        else
-        {
-            fireLabel_->setVisible(false);
+            auto* stateLabel = wokProgressLabels_[i];
+            const auto& wok = woks_[i];
+            if (wok.IsEmpty())
+            {
+                if (stateLabel) stateLabel->setVisible(false);
+                continue;
+            }
+
+            const bool burnt = wok.HasBurnt();
+            const bool cooked = wok.AllCooked();
+            const char* state = burnt ? "已焦/可清理" : cooked ? "可取" : "加热中";
+            const float rawProgress = (burnt || cooked) ? 1.0f : wok.CookProgress();
+            const float progress = std::max(0.0f, std::min(1.0f, rawProgress));
+            const float x = i == 0 ? 110.0f : 850.0f;
+            const Color4F fill = burnt ? heatRed : cooked ? heatGreen : heatAmber;
+
+            wokProgressDraw_->drawSolidRect({x - 80.0f, 20.0f},
+                                            {x + 80.0f, 28.0f}, barTrack);
+            if (progress > 0.0f)
+            {
+                wokProgressDraw_->drawSolidRect(
+                    {x - 80.0f, 20.0f},
+                    {x - 80.0f + 160.0f * progress, 28.0f}, fill);
+            }
+
+            if (stateLabel)
+            {
+                stateLabel->setString(std::to_string(i + 1) + nmk::HeaterSuffix(level_) +
+                                      " · " + state);
+                stateLabel->setColor(burnt ? Color3B(255, 82, 61) :
+                                      cooked ? mint : gold);
+                stateLabel->setVisible(true);
+            }
         }
     }
 

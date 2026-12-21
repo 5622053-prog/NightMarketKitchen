@@ -156,7 +156,8 @@ private:
     std::array<cocos2d::Label*, 2> ordersHud_{};
     std::array<cocos2d::Label*, 2> recipesHud_{};
     std::array<cocos2d::Label*, 2> timesHud_{};
-    cocos2d::Label* fireLabel_ = nullptr;
+    cocos2d::DrawNode* wokProgressDraw_ = nullptr;
+    std::array<cocos2d::Label*, 2> wokProgressLabels_{};
     cocos2d::Label* bottomStatusLabel_ = nullptr;
     cocos2d::Label* feedbackLabel_ = nullptr;
     cocos2d::DrawNode* curtain_ = nullptr; // 暂停与结算共用的遮罩

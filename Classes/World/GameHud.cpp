@@ -433,6 +433,13 @@ void GameScene::refreshProgressBars()
             const Color4F fill = burnt ? heatRed : cooked ? heatGreen : heatAmber;
             const Color3B textColor = burnt ? Color3B(255, 82, 61) :
                 cooked ? mint : gold;
+            if (stateLabel != nullptr)
+            {
+                // “已焦/可清理”比其余状态长，烧焦时缩一号字避免超出标签底板。
+                const float fontSize = burnt ? 9.0f : 10.0f;
+                stateLabel->setSystemFontSize(fontSize);
+                stateLabel->setLineHeight(fontSize);
+            }
             drawProgressTag(stateLabel,
                             {wokPositions_[i].x, 0.42f, wokPositions_[i].z + 0.52f},
                             std::to_string(i + 1) + nmk::HeaterSuffix(level_),

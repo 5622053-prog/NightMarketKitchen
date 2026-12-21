@@ -523,17 +523,23 @@ def add_dish_food(b: ObjBuilder, kind: str) -> None:
             b.box("char", center, (0.055, 0.018, 0.035))
         return
     if kind == "grilled_pepper":
-        b.material("pepper", "#5F9E3E")
+        b.material("pepper", "#6F7A3A")
         b.material("char", "#3B322B")
         b.frustum("pepper", (0.0, 0.16, 0.0), 0.06, 0.03, 0.22, 8)
         b.cylinder("char", (0.0, 0.27, 0.0), 0.012, 0.05, 6)
         b.box("char", (0.0, 0.15, 0.055), (0.02, 0.12, 0.012))
         return
     if kind == "grilled_mushroom":
-        b.material("cap", "#8B5A3C")
-        b.material("stem", "#F0D6AC")
-        b.ellipsoid("cap", (0.0, 0.13, 0.0), (0.13, 0.055, 0.11), 8, 5)
-        b.cylinder("stem", (0.0, 0.065, 0.0), 0.035, 0.10, 8)
+        # Grilled mushroom is plated after cutting and cooking: use the same
+        # five-piece cut/cooked silhouette as mushroom_cooked.obj.
+        b.material("cap", "#6B4834")
+        b.material("stem", "#A58B66")
+        pieces = [
+            (0.0, 0.085, 0.0), (0.09, 0.085, 0.04), (-0.08, 0.085, 0.035),
+            (0.03, 0.085, 0.09), (-0.02, 0.085, -0.08),
+        ]
+        for i, center in enumerate(pieces):
+            b.box("cap" if i < 3 else "stem", center, (0.085, 0.06, 0.075))
         return
     if kind in ("pepper_beef_skewer", "mushroom_beef_skewer"):
         b.material("skewer", "#C99B63")

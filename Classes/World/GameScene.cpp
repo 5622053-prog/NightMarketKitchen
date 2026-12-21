@@ -163,6 +163,19 @@ std::string ModelPathForItem(const nmk::Item& item)
     return "";
 }
 
+std::string ModelPathForWokItem(const nmk::Item& item)
+{
+    // 生鸡蛋只有入锅后才呈现破壳摊开的样子，原料箱里仍保留完整蛋形。
+    if ((item.kind == nmk::Item::Kind::Piece || item.kind == nmk::Item::Kind::Skewer) &&
+        item.count > 0 &&
+        item.parts[0].id == nmk::IngredientId::Egg &&
+        item.parts[0].cook == nmk::CookState::Raw)
+    {
+        return "stall/egg_raw_cracked.obj";
+    }
+    return ModelPathForItem(item);
+}
+
 std::string ModelPathForPlate(const nmk::PlateSystem& plates, nmk::PlateId id)
 {
     if (!plates.isValidId(id))
@@ -1692,7 +1705,7 @@ void GameScene::refreshVisuals()
     for (int i = 0; i < 2; ++i)
     {
         const nmk::Item* p = woks_[i].Peek();
-        EnsureModel(wokFoodNodes_[i], world_, p != nullptr ? ModelPathForItem(*p) : "",
+        EnsureModel(wokFoodNodes_[i], world_, p != nullptr ? ModelPathForWokItem(*p) : "",
                     wokPositions_[i], {1.2f, 1.2f, 1.2f});
     }
 

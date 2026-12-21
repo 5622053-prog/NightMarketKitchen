@@ -528,6 +528,15 @@ def make_egg(name: str, state: str) -> ObjBuilder:
         b.material("shell_light", "#FFF0D7")
         b.ellipsoid("shell", (0.0, 0.11, 0.0), (0.09, 0.13, 0.09), 8, 6)
         b.ellipsoid("shell_light", (-0.025, 0.145, 0.045), (0.025, 0.035, 0.018), 6, 4)
+    elif state == "raw_cracked":
+        # 入锅后的生鸡蛋：没有完整蛋壳，蛋白摊开、蛋黄隆起。
+        b.material("white", "#F4EAD5")
+        b.material("yolk", "#F1AE3A")
+        b.ellipsoid("white", (0.0, 0.045, 0.0), (0.18, 0.010, 0.14), 10, 4)
+        b.ellipsoid("white", (0.10, 0.043, -0.05), (0.08, 0.008, 0.07), 8, 3)
+        b.ellipsoid("white", (-0.11, 0.042, 0.06), (0.07, 0.008, 0.06), 8, 3)
+        b.ellipsoid("white", (0.02, 0.042, 0.11), (0.06, 0.007, 0.05), 8, 3)
+        b.ellipsoid("yolk", (0.02, 0.070, 0.02), (0.055, 0.028, 0.05), 8, 5)
     else:
         white = "#F7F3E6" if state == "cooked" else "#4A3B35"
         yolk = "#FFC32D" if state == "cooked" else "#2A211D"
@@ -702,6 +711,7 @@ def main() -> None:
         "rice_cooked.obj": make_rice("rice_cooked", "#F7E7C2", "#FFF8E8"),
         "rice_burnt.obj": make_rice("rice_burnt", "#3A2E28", "#2A211D"),
         "egg_raw.obj": make_egg("egg_raw", "raw"),
+        "egg_raw_cracked.obj": make_egg("egg_raw_cracked", "raw_cracked"),
         "egg_cooked.obj": make_egg("egg_cooked", "cooked"),
         "egg_burnt.obj": make_egg("egg_burnt", "burnt"),
         "beef_whole.obj": make_beef("beef_whole", "whole"),

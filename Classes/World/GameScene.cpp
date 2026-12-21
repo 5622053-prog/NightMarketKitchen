@@ -670,14 +670,14 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
     {
         baseColor = cocos2d::Color3B(70, 122, 127);
     }
-    else if (cell.kind == nmk::StationKind::TrashBin)
-    {
-        baseColor = cocos2d::Color3B(76, 80, 86);
-    }
 
-    CreateShape(kitchen_, false, {x, 0.28f, z}, {0.94f, 0.56f, 0.94f}, baseColor);
-    CreateShape(kitchen_, false, {x, 0.60f, z}, {0.94f, 0.09f, 0.94f},
-                grill ? cocos2d::Color3B(206, 190, 168) : cocos2d::Color3B(255, 240, 215));
+    // 垃圾桶直接放在地面上，不再额外生成台面方块。
+    if (cell.kind != nmk::StationKind::TrashBin)
+    {
+        CreateShape(kitchen_, false, {x, 0.28f, z}, {0.94f, 0.56f, 0.94f}, baseColor);
+        CreateShape(kitchen_, false, {x, 0.60f, z}, {0.94f, 0.09f, 0.94f},
+                    grill ? cocos2d::Color3B(206, 190, 168) : cocos2d::Color3B(255, 240, 215));
+    }
 
     switch (cell.kind)
     {
@@ -718,8 +718,8 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         boardZ_ = z;
         boardFood_ = CreateShape(kitchen_, false, {x, 0.81f, z}, {0.42f, 0.16f, 0.32f},
                                  cocos2d::Color3B(185, 64, 48));
-        CreateShape(kitchen_, false, {x, 0.69f, z}, {0.67f, 0.08f, 0.50f},
-                    cocos2d::Color3B(174, 115, 60));
+        CreateModel(kitchen_, "stall/cutting_board.obj", {x, 0.65f, z},
+                    {1.0f, 1.0f, 1.0f});
         break;
     case nmk::StationKind::Grill:
     case nmk::StationKind::Wok:
@@ -774,10 +774,8 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         platingPlateNode_ = nullptr;
         break;
     case nmk::StationKind::TrashBin:
-        CreateShape(kitchen_, true, {x, 0.70f, z}, {0.62f, 0.14f, 0.62f},
-                    cocos2d::Color3B(44, 47, 52));
-        CreateShape(kitchen_, false, {x, 0.65f, z}, {0.58f, 0.04f, 0.58f},
-                    cocos2d::Color3B(210, 92, 62));
+        CreateModel(kitchen_, "stall/trash_bin.obj", {x, 0.0f, z},
+                    {1.0f, 1.0f, 1.0f});
         break;
     case nmk::StationKind::DirtyReturn:
         CreateShape(kitchen_, false, {x, 0.66f, z}, {0.70f, 0.04f, 0.60f},
@@ -790,8 +788,8 @@ void GameScene::buildStationDecor(const nmk::StationCell& cell)
         }
         break;
     case nmk::StationKind::WashSink:
-        CreateShape(kitchen_, true, {x, 0.68f, z}, {0.74f, 0.09f, 0.62f},
-                    cocos2d::Color3B(94, 174, 186));
+        CreateModel(kitchen_, "stall/wash_sink.obj", {x, 0.645f, z},
+                    {1.0f, 1.0f, 1.0f});
         sinkX_ = x;
         sinkZ_ = z;
         sinkPlateNode_ = CreateModel(kitchen_, "stall/plate_dirty.obj",
@@ -1746,8 +1744,10 @@ void GameScene::refreshVisuals()
         if (hasTarget)
         {
             const nmk::StationCell& target = stations_[selectedStationIndex_];
+            // 垃圾桶直接落地，选中框也跟着落到地面，避免悬在桶口上方。
+            const float markerY = target.kind == nmk::StationKind::TrashBin ? 0.02f : 0.65f;
             markerRing_->setPosition3D(
-                {static_cast<float>(target.col), 0.65f, static_cast<float>(target.row)});
+                {static_cast<float>(target.col), markerY, static_cast<float>(target.row)});
         }
     }
 

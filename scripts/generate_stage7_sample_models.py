@@ -435,6 +435,78 @@ def make_station_outline() -> ObjBuilder:
     return b
 
 
+def make_trash_bin() -> ObjBuilder:
+    b = ObjBuilder("trash_bin")
+    b.material("bin", "#434B53")
+    b.material("rim", "#6E7780")
+    b.material("inside", "#1B2025")
+    b.material("band", "#B95743")
+    b.material("pedal", "#343B42")
+
+    # Tapered can body. The top cap is covered by the dark opening disk.
+    b.frustum("bin", (0.0, 0.24, 0.0), 0.27, 0.33, 0.48, 12)
+    # Dark interior, slightly above the body cap, so the bin reads as open.
+    b.cylinder("inside", (0.0, 0.485, 0.0), 0.265, 0.012, 12)
+    # Rolled rim around the opening.
+    b.ring("rim", (0.0, 0.50, 0.0), 0.255, 0.35, 0.05, 12)
+    # Red band matching the stall's red accent.
+    b.ring("band", (0.0, 0.38, 0.0), 0.315, 0.338, 0.055, 12)
+    # Side handles and a front foot pedal.
+    for sign in (-1, 1):
+        b.box("rim", (sign * 0.34, 0.40, 0.0), (0.05, 0.12, 0.16))
+    b.box("pedal", (0.0, 0.045, 0.34), (0.20, 0.04, 0.10))
+    b.box("pedal", (0.0, 0.14, 0.33), (0.035, 0.18, 0.035))
+    return b
+
+
+def make_cutting_board() -> ObjBuilder:
+    b = ObjBuilder("cutting_board")
+    b.material("wood", "#A97A45")
+    b.material("wood_dark", "#7E552E")
+    b.material("wood_light", "#C99A5F")
+    b.material("steel", "#C9CED2")
+    b.material("steel_dark", "#8F969B")
+    b.material("handle", "#3B2C23")
+
+    # Thick wooden board with a darker underside and a handle on the right.
+    b.box("wood_dark", (0.0, 0.01, 0.0), (0.70, 0.02, 0.52))
+    b.box("wood", (0.0, 0.04, 0.0), (0.68, 0.08, 0.50))
+    b.box("wood", (0.40, 0.04, 0.0), (0.14, 0.06, 0.18))
+    b.box("handle", (0.40, 0.075, 0.0), (0.07, 0.012, 0.09))
+    # A knife resting along the front edge, with a steel blade and dark handle.
+    b.box("steel", (-0.08, 0.086, 0.205), (0.38, 0.012, 0.09))
+    b.box("steel_dark", (-0.08, 0.093, 0.205), (0.38, 0.004, 0.02))
+    b.box("handle", (0.18, 0.092, 0.205), (0.16, 0.03, 0.08))
+    # Two subtle grain lines on the empty board surface.
+    b.box("wood_light", (-0.04, 0.081, -0.16), (0.46, 0.003, 0.018))
+    b.box("wood_light", (-0.04, 0.081, 0.11), (0.46, 0.003, 0.018))
+    return b
+
+
+def make_wash_sink() -> ObjBuilder:
+    b = ObjBuilder("wash_sink")
+    b.material("ceramic", "#6FAEB6")
+    b.material("ceramic_dark", "#3F747C")
+    b.material("water", "#2C5960")
+    b.material("metal", "#B9C1C6")
+    b.material("metal_dark", "#7C858B")
+    b.material("soap", "#D7C16B")
+
+    # Rectangular basin with a raised rim and a dark water surface.
+    b.box("ceramic", (0.0, 0.04, 0.0), (0.78, 0.08, 0.62))
+    b.box("ceramic_dark", (0.0, 0.066, 0.0), (0.64, 0.02, 0.48))
+    b.box("water", (0.0, 0.073, 0.0), (0.58, 0.004, 0.42))
+    # Faucet at the back, with a short spout over the basin.
+    b.cylinder("metal", (0.0, 0.27, -0.30), 0.035, 0.34, 10)
+    b.box("metal", (0.0, 0.43, -0.18), (0.06, 0.06, 0.28))
+    b.box("metal_dark", (0.0, 0.31, -0.30), (0.12, 0.05, 0.12))
+    b.cylinder("metal_dark", (0.0, 0.078, 0.0), 0.055, 0.01, 10)
+    # A small soap bottle on the back-right corner.
+    b.cylinder("soap", (0.30, 0.12, -0.22), 0.045, 0.14, 8)
+    b.cylinder("metal_dark", (0.30, 0.20, -0.22), 0.018, 0.04, 8)
+    return b
+
+
 def make_rice(name: str, color: str, grain_color: str) -> ObjBuilder:
     b = ObjBuilder(name)
     b.material("rice", color)
@@ -619,6 +691,9 @@ def main() -> None:
         "plate_clean.obj": make_plate(),
         "plate_dirty.obj": make_dirty_plate(),
         "station_outline.obj": make_station_outline(),
+        "trash_bin.obj": make_trash_bin(),
+        "cutting_board.obj": make_cutting_board(),
+        "wash_sink.obj": make_wash_sink(),
         "pepper_whole.obj": make_pepper_whole(),
         "pepper_cut.obj": make_pepper_cut(),
         "pepper_cooked.obj": make_pepper_state("pepper_cooked", "#6F7A3A"),

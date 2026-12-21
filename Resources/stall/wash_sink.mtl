@@ -1,0 +1,54 @@
+newmtl ceramic
+Ka 0.200000 0.200000 0.200000
+Kd 0.435294 0.682353 0.713725
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd wash_sink_ceramic.png
+
+newmtl ceramic_dark
+Ka 0.200000 0.200000 0.200000
+Kd 0.247059 0.454902 0.486275
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd wash_sink_ceramic_dark.png
+
+newmtl water
+Ka 0.200000 0.200000 0.200000
+Kd 0.172549 0.349020 0.376471
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd wash_sink_water.png
+
+newmtl metal
+Ka 0.200000 0.200000 0.200000
+Kd 0.725490 0.756863 0.776471
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd wash_sink_metal.png
+
+newmtl metal_dark
+Ka 0.200000 0.200000 0.200000
+Kd 0.486275 0.521569 0.545098
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd wash_sink_metal_dark.png
+
+newmtl soap
+Ka 0.200000 0.200000 0.200000
+Kd 0.843137 0.756863 0.419608
+Ks 0.000000 0.000000 0.000000
+Ns 1.000000
+d 1.000000
+illum 2
+map_Kd wash_sink_soap.png
+

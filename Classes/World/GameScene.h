@@ -124,6 +124,7 @@ private:
 
     // 3D 世界节点
     cocos2d::Node* world_ = nullptr;
+    cocos2d::Camera* worldCamera_ = nullptr;
     cocos2d::Node* hudRoot_ = nullptr;
     cocos2d::Node* chef_ = nullptr;
     cocos2d::Sprite3D* markerRing_ = nullptr;
@@ -156,8 +157,10 @@ private:
     std::array<cocos2d::Label*, 2> ordersHud_{};
     std::array<cocos2d::Label*, 2> recipesHud_{};
     std::array<cocos2d::Label*, 2> timesHud_{};
-    cocos2d::DrawNode* wokProgressDraw_ = nullptr;
+    cocos2d::DrawNode* progressDraw_ = nullptr;
     std::array<cocos2d::Label*, 2> wokProgressLabels_{};
+    cocos2d::Label* boardProgressLabel_ = nullptr;
+    cocos2d::Label* sinkProgressLabel_ = nullptr;
     cocos2d::Label* bottomStatusLabel_ = nullptr;
     cocos2d::Label* feedbackLabel_ = nullptr;
     cocos2d::DrawNode* curtain_ = nullptr; // 暂停与结算共用的遮罩

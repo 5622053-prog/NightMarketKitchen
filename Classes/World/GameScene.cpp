@@ -417,6 +417,7 @@ bool GameScene::buildWorldVisuals(const cocos2d::Size& visibleSize)
     cam->setCameraFlag(cocos2d::CameraFlag::USER1);
     cam->setDepth(-1);
     addChild(cam);
+    worldCamera_ = cam;
 
     world_ = cocos2d::Node::create();
     if (world_ == nullptr)

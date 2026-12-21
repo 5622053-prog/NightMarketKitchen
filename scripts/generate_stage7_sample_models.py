@@ -8,6 +8,7 @@ replace them with cleaned-up Blender models.
 
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import struct
@@ -104,6 +105,9 @@ class ObjBuilder:
         self.name = name
         self.triangles: list[Triangle] = []
         self.materials: dict[str, tuple[float, float, float]] = {}
+        # Materials that reuse an already-existing texture instead of writing
+        # another identical solid-colour PNG next to this model.
+        self.texture_files: dict[str, str] = {}
 
     def material(self, name: str, hex_color: str) -> None:
         h = hex_color.lstrip("#")
@@ -112,6 +116,12 @@ class ObjBuilder:
             int(h[2:4], 16) / 255.0,
             int(h[4:6], 16) / 255.0,
         )
+
+    def material_rgb(self, name: str, rgb: tuple[float, float, float]) -> None:
+        self.materials[name] = rgb
+
+    def reuse_texture(self, material: str, filename: str) -> None:
+        self.texture_files[material] = filename
 
     def tri(
         self,
@@ -313,8 +323,14 @@ class ObjBuilder:
         out_dir = os.path.dirname(obj_path)
         with open(mtl_path, "w", encoding="utf-8", newline="\n") as f:
             for name, rgb in self.materials.items():
-                texture_name = f"{self.name}_{name}.png"
-                write_solid_png(os.path.join(out_dir, texture_name), rgb)
+                texture_name = self.texture_files.get(name)
+                if texture_name is None:
+                    texture_name = f"{self.name}_{name}.png"
+                    write_solid_png(os.path.join(out_dir, texture_name), rgb)
+                elif not os.path.exists(os.path.join(out_dir, texture_name)):
+                    raise FileNotFoundError(
+                        f"{self.name}: reused texture not found: {texture_name}"
+                    )
                 f.write(f"newmtl {name}\n")
                 f.write("Ka 0.200000 0.200000 0.200000\n")
                 f.write(f"Kd {rgb[0]:.6f} {rgb[1]:.6f} {rgb[2]:.6f}\n")
@@ -659,6 +675,15 @@ def make_dish(name: str, kind: str) -> ObjBuilder:
     return b
 
 
+def make_dish_food(name: str, kind: str) -> ObjBuilder:
+    """Finished dish contents without the plate, for use in the wok/grill."""
+    b = ObjBuilder(name)
+    add_dish_food(b, kind)
+    for material in b.materials:
+        b.reuse_texture(material, f"dish_{kind}_{material}.png")
+    return b
+
+
 def make_pepper_whole() -> ObjBuilder:
     b = ObjBuilder("pepper_whole")
     b.material("pepper", "#60A63E")
@@ -690,6 +715,106 @@ def make_pepper_state(name: str, color: str) -> ObjBuilder:
     b.frustum("pepper", (0.0, 0.14, 0.0), 0.065, 0.035, 0.28, 8)
     b.cylinder("stem", (0.0, 0.31, 0.0), 0.012, 0.06, 6)
     return b
+
+
+# --- Stage 8: combined in-wok/in-grill models -------------------------------
+#
+# A wok/grill can hold a partial recipe: any two or three ingredients from
+# the same level, with each ingredient independently raw, cooked or burnt.
+# These models compose the existing ingredient geometry so the pan shows all
+# current pieces instead of only the first one. When every part is cooked and
+# the set already matches a recipe, the game switches to the matching
+# dish_food_*.obj (finished dish contents without the plate). These are
+# visual-only; recipe matching and heating rules are unchanged. Both sets
+# reuse the existing ingredient/dish material textures, so no duplicate PNGs
+# are written.
+
+COMBO_INGREDIENT_ORDER = ["rice", "egg", "beef", "pepper", "mushroom"]
+COMBO_STATES = ("raw", "cooked", "burnt")
+
+# Only combinations that can occur in the two level maps:
+#   Rice stall: rice, egg, beef
+#   Grill stall: beef, pepper, mushroom
+COMBO_SETS = [
+    ("rice", "egg"),
+    ("rice", "beef"),
+    ("egg", "beef"),
+    ("rice", "egg", "beef"),
+    ("beef", "pepper"),
+    ("beef", "mushroom"),
+    ("pepper", "mushroom"),
+    ("beef", "pepper", "mushroom"),
+]
+
+
+def make_piece_model(ingredient: str, state: str) -> ObjBuilder:
+    """Build one ingredient at the requested raw/cooked/burnt state."""
+    if ingredient == "rice":
+        colors = {
+            "raw": ("#E8D7B0", "#FFF0D7"),
+            "cooked": ("#F7E7C2", "#FFF8E8"),
+            "burnt": ("#3A2E28", "#2A211D"),
+        }
+        rice, grain = colors[state]
+        return make_rice(f"rice_{state}", rice, grain)
+    if ingredient == "egg":
+        if state == "raw":
+            return make_egg("egg_raw_cracked", "raw_cracked")
+        return make_egg(f"egg_{state}", state)
+    if ingredient == "beef":
+        if state == "raw":
+            return make_beef("beef_cut", "cut")
+        return make_beef(f"beef_{state}", state)
+    if ingredient == "pepper":
+        if state == "raw":
+            return make_pepper_whole()
+        color = "#6F7A3A" if state == "cooked" else "#2E2825"
+        return make_pepper_state(f"pepper_{state}", color)
+    if ingredient == "mushroom":
+        if state == "raw":
+            return make_mushroom("mushroom_cut", "cut")
+        return make_mushroom(f"mushroom_{state}", state)
+    raise ValueError(f"unknown ingredient: {ingredient}")
+
+
+def make_combo_model(name: str, pieces: list[tuple[str, str]]) -> ObjBuilder:
+    """Compose several ingredient models into one pan-content model."""
+    offsets = {
+        2: [(-0.11, 0.0, -0.02), (0.11, 0.0, 0.03)],
+        3: [(-0.18, 0.0, 0.05), (0.0, 0.0, -0.12), (0.18, 0.0, 0.05)],
+    }[len(pieces)]
+
+    out = ObjBuilder(name)
+    for index, (ingredient, state) in enumerate(pieces):
+        source = make_piece_model(ingredient, state)
+        prefix = f"{ingredient}_{state}_"
+        for material, rgb in source.materials.items():
+            combined_material = prefix + material
+            out.material_rgb(combined_material, rgb)
+            out.reuse_texture(combined_material, f"{source.name}_{material}.png")
+        offset = offsets[index]
+        for tri in source.triangles:
+            out.triangles.append(
+                Triangle(
+                    prefix + tri.material,
+                    add(tri.p0, offset),
+                    add(tri.p1, offset),
+                    add(tri.p2, offset),
+                    tri.normal,
+                )
+            )
+    return out
+
+
+def make_combo_models() -> dict[str, ObjBuilder]:
+    models: dict[str, ObjBuilder] = {}
+    for combo in COMBO_SETS:
+        ordered = sorted(combo, key=COMBO_INGREDIENT_ORDER.index)
+        for states in itertools.product(COMBO_STATES, repeat=len(ordered)):
+            pieces = list(zip(ordered, states))
+            name = "mix_" + "_".join(f"{ingredient}_{state}" for ingredient, state in pieces)
+            models[name + ".obj"] = make_combo_model(name, pieces)
+    return models
 
 
 def main() -> None:
@@ -732,7 +857,17 @@ def main() -> None:
         "dish_pepper_beef_skewer.obj": make_dish("dish_pepper_beef_skewer", "pepper_beef_skewer"),
         "dish_mushroom_beef_skewer.obj": make_dish("dish_mushroom_beef_skewer", "mushroom_beef_skewer"),
         "dish_burnt.obj": make_dish("dish_burnt", "burnt"),
+        "dish_food_fried_egg.obj": make_dish_food("dish_food_fried_egg", "fried_egg"),
+        "dish_food_fried_rice.obj": make_dish_food("dish_food_fried_rice", "fried_rice"),
+        "dish_food_egg_fried_rice.obj": make_dish_food("dish_food_egg_fried_rice", "egg_fried_rice"),
+        "dish_food_beef_fried_rice.obj": make_dish_food("dish_food_beef_fried_rice", "beef_fried_rice"),
+        "dish_food_beef_egg_fried_rice.obj": make_dish_food("dish_food_beef_egg_fried_rice", "beef_egg_fried_rice"),
+        "dish_food_grilled_pepper.obj": make_dish_food("dish_food_grilled_pepper", "grilled_pepper"),
+        "dish_food_grilled_mushroom.obj": make_dish_food("dish_food_grilled_mushroom", "grilled_mushroom"),
+        "dish_food_pepper_beef_skewer.obj": make_dish_food("dish_food_pepper_beef_skewer", "pepper_beef_skewer"),
+        "dish_food_mushroom_beef_skewer.obj": make_dish_food("dish_food_mushroom_beef_skewer", "mushroom_beef_skewer"),
     }
+    models.update(make_combo_models())
     for filename, builder in models.items():
         path = os.path.join(out_dir, filename)
         builder.write(path)

@@ -28,7 +28,7 @@ Windows Release 包完整解压后运行 `NightMarketKitchen.exe`。保留旁边
 
 ## 从源码构建
 
-本项目使用 Cocos2d-x 4.0 原生 C++ 接口。Windows 构建需要 Visual Studio 的「使用 C++ 的桌面开发」工作负载、随附的 CMake 与 Ninja、Python 3。仓库使用 Git 管理。脚本默认从 `C:\Dev\cocos2d-x-4.0` 找 SDK，可用 `-EngineRoot` 指向实际目录。构建脚本会选择 Windows x86 工具链。
+本项目在 VS Code 中编辑，使用 Cocos2d-x 4.0 原生 C++ 接口。已验证的 Windows 构建工具链为 Visual Studio 18 的 MSVC 14.51（x86），以及随附的 CMake 4.3.1、Ninja 1.13.2；脚本使用 Python 3.13.12。Windows 构建需要安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载、随附的 CMake 与 Ninja、Python 3。仓库使用 Git 管理。脚本默认从 `C:\Dev\cocos2d-x-4.0` 找 SDK，可用 `-EngineRoot` 指向实际目录。构建脚本会选择 Windows x86 工具链。
 
 在仓库根目录打开 PowerShell，逐条执行：
 
@@ -50,8 +50,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps
 ## 项目材料
 
 - [第八阶段整合与验收](docs/checks/STAGE8_A.md)
+- [第八阶段 C 验收记录](docs/checks/STAGE8_C.md)
 
-- [架构、三项 C++ 特性与答辩演示](docs/PROJECT.md)
+- [架构、C++ 特性与答辩演示](docs/PROJECT.md)
 - [第五阶段验收](docs/checks/STAGE5.md)
 - [第六阶段验收与试玩反馈](docs/checks/STAGE6.md)
 - [第三方资源与许可](docs/THIRD_PARTY.txt)

@@ -6,9 +6,9 @@ B 模块 AI 使用登记
 
 说明：本文件覆盖 B 的阶段 1-8。B 的代码范围包括 Classes/Gameplay、Classes/World/GameHud.cpp
 的进度控件、阶段 7/8 模型生成脚本和对应自检脚本。模块边界、接口划分、状态与失败语义由 B 确定；
-AI 辅助验证用例、接口文档、模型生成脚本、进度控件代码和文档整理。
+AI 生成模型、材质和贴图、模型生成脚本、进度控件代码，并辅助验证用例、接口文档和文档整理。
 
-AI 工具：DSH 会话记录；阶段 8 提交 1 的代码审查使用 GLM-5.3-Flash。
+AI 工具：代码生成与修改使用 DSH 会话记录；阶段 8 提交 1 的代码审查使用 GLM-5.3-Flash。
 
 ------------------------------------------------------------------------
 记录 1
@@ -190,17 +190,18 @@ AI 帮了什么
   阶段 7 低面数模型、招牌、两摊环境和资源文档 / B（HA0RANHUB）/ 2026-12-19 至 2026-12-20
 
 代码对应位置
-  scripts/generate_stage7_sample_models.py  32 个低面数模型生成脚本
-  scripts/generate_stage7_signs.ps1         招牌 OBJ 和 PNG 生成脚本
-  Resources/stall/*.obj、*.mtl、*.png       模型、材质和纯色贴图
+  scripts/generate_stage7_sample_models.py  AI 生成的 32 个低面数模型生成脚本
+  scripts/generate_stage7_signs.ps1         AI 生成的招牌 OBJ 和 PNG 生成脚本
+  Resources/stall/*.obj、*.mtl、*.png       AI 生成的模型、材质和纯色贴图
   Classes/World/GameScene.cpp               模型按状态切换和两摊环境接入
   docs/checks/STAGE7_B.md                   模型清单、资源来源、截图和复现命令
 
 AI 帮了什么
-  生成/修改：AI 尝试 MiniMax 图片生成，因平台鉴权未产出图片；随后分析 OBJ/Blender 路线，
-    最终用程序化 OBJ 做可运行小样；AI 编写并运行模型生成脚本，整理模型清单、资源来源和截图。
-  未采用：MiniMax 图片生成、AI 图生 3D；最终资产为程序化 OBJ/MTL，未从外部下载模型和贴图。
-  本人修改：B 确定交付范围、模型清单和场景接入，负责模型比例、朝向、材质路径、游戏内显示和最终确认。
+  生成：AI 尝试 MiniMax 图片生成，因平台鉴权未产出图片；随后分析 OBJ/Blender 路线，
+    最终用程序化 OBJ 做可运行小样；AI 生成并运行模型生成脚本，产出本阶段全部模型、材质和贴图，
+    整理模型清单、资源来源和截图。
+  未采用：MiniMax 图片生成、AI 图生 3D；最终资产为 AI 生成的程序化 OBJ/MTL，未从外部下载模型和贴图。
+  本人确认：B 确定交付范围、模型清单和场景接入，负责模型验收、游戏内显示和最终确认。
 
 原始对话
   docs/ai/conversations/B_阶段7_模型与招牌.md
@@ -209,7 +210,7 @@ AI 帮了什么
   操作：运行 generate_stage7_sample_models.py、generate_stage7_signs.ps1 和 Release 构建。
   实际：32 个 OBJ 生成成功，2 个招牌 OBJ 和 2 张 PNG 生成成功；Release 构建成功；
     启动自检通过；第一关、第二关和模型检查截图已保存。
-  理解：能解释 OBJ/MTL/PNG 的关系、模型朝向、材质路径、程序化生成和场景按状态切换模型。
+  理解：能解释 OBJ/MTL/PNG 的关系、模型朝向、材质路径、AI 生成和场景按状态切换模型。
 
 ------------------------------------------------------------------------
 记录 8
@@ -221,8 +222,8 @@ AI 帮了什么
   Classes/World/GameHud.cpp             两处加热位、切配、洗盘进度控件和 refreshProgressBars()
   Classes/World/GameScene.h             progressDraw_、wokProgressLabels_、boardProgressLabel_、sinkProgressLabel_
   Classes/World/GameScene.cpp           进度条相机投影和多料模型选择
-  scripts/generate_stage7_sample_models.py 108 组 mix_* 和 9 个 dish_food_* 生成
-  Resources/stall/mix_*、dish_food_*     多料中间状态和成品菜模型
+  scripts/generate_stage7_sample_models.py AI 生成 108 组 mix_* 和 9 个 dish_food_*
+  Resources/stall/mix_*、dish_food_*     AI 生成的多料中间状态和成品菜模型
   docs/checks/STAGE8_B.md               两关九菜实测、截图和异常记录
   scripts/selftest_nine_dishes.cpp/.ps1 九菜代码自检（本地验证，未纳入最终分支）
 
@@ -230,8 +231,9 @@ AI 帮了什么
   生成：AI 生成提交 1 的两处加热位进度条代码，并调用 GLM-5.3-Flash 审查；审查结论为通过。
   修改：B 要求把进度条移到工位下方，AI 改为相机投影位置；B 要求补齐切配/洗盘反馈，
     AI 增加 board_.CutProgress() 和 washProgress(id)/washDuration() 显示。
-  模型：AI 在生成脚本中增加 108 组 mix_* 和 9 个 dish_food_*；B 纠正“鸡蛋熟+米饭熟”应显示
-    无盘蛋炒饭模型，AI 调整显示选择；B 要求减少新增 PNG，AI 改为复用现有食材/成品菜贴图。
+  模型：阶段 8 的全部模型、材质和贴图由 AI 生成；AI 在生成脚本中增加 108 组 mix_* 和 9 个 dish_food_*；
+    B 纠正“鸡蛋熟+米饭熟”应显示无盘蛋炒饭模型，AI 调整显示选择；B 要求减少新增 PNG，
+    AI 改为复用现有食材/成品菜贴图。
   未采用：侧面板布局；每份组合单独生成 450 张材质 PNG。
 
 原始对话
@@ -255,6 +257,6 @@ AI 帮了什么
 4. 阶段 4 需复核：切配进度归属、半切牛肉取走清零、多料回锅和装盘失败保留。
 5. 阶段 5 需复核：青椒免切、香菇/牛肉切 2 秒、两炉独立计时和四道炭烤菜标签。
 6. 阶段 6 需复核：烤位容量两份、装盘失败保留和脏盘/已装菜盘拒绝。
-7. 阶段 7 未采用 MiniMax 图片生成和 AI 图生 3D；最终采用程序化 OBJ/MTL；需复核模型比例、朝向、材质路径和游戏内显示。
+7. 阶段 7 未采用 MiniMax 图片生成和 AI 图生 3D；最终采用 AI 生成的程序化 OBJ/MTL；需复核模型验收和游戏内显示。
 8. 阶段 8 未采用侧面板布局；进度条最终放在工位下方，由相机投影计算位置；未采用每份组合单独生成材质 PNG，最终复用现有食材和成品菜贴图；需复核两处加热位、切配/洗盘、108 组中间状态和两关九菜最终验收。
 9. 阶段 5、阶段 6 的 B 分支自检脚本不在最终主线中；最终主线使用统一的加工和自检入口。

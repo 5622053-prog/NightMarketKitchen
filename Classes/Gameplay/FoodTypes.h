@@ -65,9 +65,7 @@ enum class DishId
     PepperBeefSkewer,
     MushroomBeefSkewer,
     GrilledMushroom,
-    // === [本步新增：持盘取菜和焦食装盘] begin ===
     BurntFood           // 一份焦食，只用于装盘与清理。
-    // === [本步新增：持盘取菜和焦食装盘] end ===
 };
 
 // 交给盘子系统的食物编号 与 C 的 PlateSystem.h 一致

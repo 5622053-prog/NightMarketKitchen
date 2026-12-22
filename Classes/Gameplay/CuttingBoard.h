@@ -3,7 +3,7 @@
 
 namespace nmk
 {
-// 一次放一份整块生牛肉的切配台 按住切配键推进切配进度
+// 砧板一次处理一份整块生牛肉或生香菇，按住切配键推进进度。
 class CuttingBoard
 {
 public:

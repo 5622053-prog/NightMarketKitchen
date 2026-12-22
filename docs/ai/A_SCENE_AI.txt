@@ -66,3 +66,7 @@ Records: docs/checks/STAGE3.txt; docs/checks/STAGE4_PLAN.txt; docs/ai/conversati
 Stage 5 plating update: Codex assisted with burnt serving tags and direct plate pickup in Classes/Gameplay/FoodTypes.h and Classes/World/GameScene.h/.cpp. The existing OrderBook rejects burnt food. See docs/checks/STAGE5.md and retain the associated conversation for the course submission.
 
 Stage 6 candidate: Codex adjusted game instructions and available plating prompts in Classes/World/GameHud.cpp and GameScene.cpp, polished the starter window settings in third_party/cocos-template/Classes/AppDelegate.cpp, and prepared reproducible build/package instructions and scripts. The source changes preserve the existing maps, recipes, controls, and scoring. See docs/checks/STAGE6.md and docs/ai/conversations/2026-12-18_stage6.txt.
+
+Stage 7: Codex assisted a separate preview (window, full screen, home and visual sample) and team planning. The integrated branch uses B and C contributions. See conversations/A_stage7.md.
+Stage 8: Codex assisted merging and verifying scenes, GameScene.cpp comments, scripts/package-release.ps1 isolation of temporary verification directories and boundary tests outside the game. See conversations/A_stage8.md and docs/checks/STAGE8_A.md.
+Pre-submission review: Codex cleaned obsolete comments, renamed the startup diagnostic, reviewed resource provenance and corrected the interaction sequence in docs/PROJECT.md. Gameplay and scoring are unchanged.

@@ -10,7 +10,6 @@ namespace
 {
 constexpr float kCutSeconds = 2.0f;
 
-// === [本步新增：第五阶段] begin ===
 // 允许一份需要切配的生食材。
 bool CanChop(const Item& item)
 {
@@ -30,7 +29,6 @@ bool CanChop(const Item& item)
         piece.heatSeconds >= 0.0f &&
         piece.heatSeconds < rule.cookSeconds;
 }
-// === [本步新增：第五阶段] end ===
 }
 
 // 判断切配台是否为空
@@ -81,9 +79,7 @@ FoodResult CuttingBoard::Put(const Item& item)
     {
         return FoodResult::SlotOccupied;
     }
-    // === [本步新增：第五阶段] begin ===
     if (!CanChop(item))
-    // === [本步新增：第五阶段] end ===
     {
         return FoodResult::InvalidFood;
     }

@@ -2,7 +2,7 @@ Official starter source: cocos2d/cocos2d-x, tag cocos2d-x-4.0,
 templates/cpp-template-default. License: MIT, retained in source headers.
 The starter startup source and retained license headers are in third_party/cocos-template.
 AppDelegate.cpp adapts the window title, visible area, scene start, and HUD debug settings.
-Initial Resources are official demo assets; replace them for the final game.
+The source tree retains starter assets from the template. The Windows ZIP ships the stall directory and home_fade.png.
 Root CMakeLists.txt is adapted from the official template for external SDK use.
 Engine and third-party libraries live outside this repository.
 Team gameplay source is in Classes. The starter demo images and bundled demo fonts are not needed by the Windows game.
@@ -13,3 +13,11 @@ Additional Stage 3 3D placeholder models:
 - Resources/stall/round.c3t
 Source: course early prototype directory output/night-stall/A-prototype/Resources/stall/
 Adopted in Stage 3 for lightweight 3D animal chef, counters, cookware, and food visuals.
+Stage 7/8 assets in Resources/stall (inventory at 72268c5)
+155 OBJ meshes, 155 MTL material files and 114 PNG textures, in addition to the two C3T files above.
+Team procedural model workflow: scripts/generate_stage7_sample_models.py (chef, cookware, food,
+108 mix_* states, counters and other props). See docs/checks/STAGE7_B.md and STAGE8_B.md.
+scripts/generate_stage7_signs.ps1 draws two stall signs using the Windows Microsoft YaHei font.
+These project assets are included for the course game. The engine's MIT notice applies to the engine.
+Resources/home_fade.png: home menu gradient added by C in commit 72383ad and loaded by GameHud.cpp.
+The source of this image and its reuse terms require confirmation from its contributor.

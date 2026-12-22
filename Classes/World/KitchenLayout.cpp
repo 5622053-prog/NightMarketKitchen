@@ -15,11 +15,9 @@ StationKind KindFromChar(char ch)
     {
     case 'H':
         return StationKind::EmptyTable;
-    // === [本步新增：第五阶段] begin ===
     case 'Q': return StationKind::PepperBin;
     case 'M': return StationKind::MushroomBin;
     case 'G': return StationKind::Grill;
-    // === [本步新增：第五阶段] end ===
     case 'R':
         return StationKind::RiceBin;
     case 'E':
@@ -54,11 +52,9 @@ const char* LabelFromKind(StationKind kind)
     {
     case StationKind::EmptyTable:
         return "Table";
-    // === [本步新增：第五阶段] begin ===
     case StationKind::PepperBin: return "Pepper Bin";
     case StationKind::MushroomBin: return "Mushroom Bin";
     case StationKind::Grill: return "Grill";
-    // === [本步新增：第五阶段] end ===
     case StationKind::RiceBin:
         return "Rice Bin";
     case StationKind::EggCrate:
@@ -86,7 +82,6 @@ const char* LabelFromKind(StationKind kind)
 }
 } // namespace
 
-// === [本步新增：第五阶段] begin ===
 const std::array<const char*, kLevel1Rows>& MapFor(LevelId level)
 {
     // 严格对照《双地图设计与三人分工》第 2 页：第一关 街口炒饭摊（共 6 张空桌 H，双锅 W，两侧皆可绕行）
@@ -115,9 +110,7 @@ SpawnPoint SpawnFor(LevelId level)
     if (level == LevelId::Grill) return {4.0f, 3.0f};
     return {kLevel1SpawnX, kLevel1SpawnZ};
 }
-// === [本步新增：第五阶段] end ===
 
-// === [本步新增：第五阶段] begin ===
 std::vector<StationCell> BuildStations(LevelId level)
 {
     std::vector<StationCell> stations;
@@ -189,7 +182,6 @@ bool CanStandAt(float x, float z, LevelId level)
     return true;
 }
 
-// === [本步新增：第五阶段] end ===
 
 int FindTargetStation(const std::vector<StationCell>& stations,
                       float x,

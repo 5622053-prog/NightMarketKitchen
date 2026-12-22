@@ -1,5 +1,260 @@
-B 模块核对记录（依据 Git 提交，待本人补充）
-2026-12-03，358d593 提交说明标注 AI 提供验证代码，涉及 Classes/Gameplay/FoodSelfCheck.cpp、FoodSelfCheck.h 和构建接入。后续版本已演变，采用范围与当时原始对话由 B 核对。
-需逐项确认实际使用情况：阶段 2 到 5 的取放、切配、烹饪和装盘；阶段 7 的建模脚本；阶段 8 的 GameHud.cpp 进度条、GameScene.cpp 和模型。以上列出核对范围，不能据此推断这些模块均使用 AI。
-核对时记录本人、日期、任务、对应文件、实际采用部分、验证结果和对话路径。对话放入 conversations/B_*，去除与课程无关的信息。
-整合验证入口见 ../checks/STAGE8_B.md。
+B 模块 AI 使用登记
+====================
+
+格式依据：课程要求「每次采用 AI 代码后记录：任务、人、日期、代码对应位置、AI 帮了什么、
+原始对话、本人验证」。本文件是登记表，不代替原始对话；原始对话见同目录 conversations/B_*.md。
+
+说明：本文件覆盖 B 的阶段 1-8。B 的代码范围包括 Classes/Gameplay、Classes/World/GameHud.cpp
+的进度控件、阶段 7/8 模型生成脚本和对应自检脚本。模块边界、接口划分、状态与失败语义由 B 确定；
+AI 辅助验证用例、接口文档、模型生成脚本、进度控件代码和文档整理。
+
+AI 工具：DSH 会话记录；阶段 8 提交 1 的代码审查使用 GLM-5.3-Flash。
+
+------------------------------------------------------------------------
+记录 1
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 1 食材类型、食材槽、失败原子性和 FoodSelfCheck / B（HA0RANHUB）/ 2026-12-03 至 2026-12-06
+
+代码对应位置
+  Classes/Gameplay/FoodTypes.h        食材种类、状态、熟度和受热时间
+  Classes/Gameplay/FoodRules.h/.cpp   烹饪/烧焦时间和切配要求
+  Classes/Gameplay/FoodSlot.h         食材槽放入/取出与失败返回
+  Classes/Gameplay/FoodSelfCheck.h/.cpp 食材槽和失败原子性自检
+  scripts/selftest_food.cpp/.ps1      独立编译运行入口
+  CMakeLists.txt                      新增源文件和头文件登记
+
+AI 帮了什么
+  生成：提交 358d593 的说明写明“由 ai 提供的验证 cpp”；AI 提供空槽、槽占用、空物品、
+    取出失败、接收方占用和成功路径的验证用例。
+  修改：B 提出“不要求必须 item 继承”“不强制要求值语义优先”后，AI 整理值对象 + 规则表方案，
+    供 B 复核后采用。
+  未采用：强制继承和值语义优先的方案；B 按实际规则选择值对象和规则表。
+
+原始对话
+  docs/ai/conversations/B_阶段1_食材与验证.md
+
+本人验证
+  操作：MSVC 编译 FoodTypes、FoodRules、FoodSelfCheck，运行 selftest_food.ps1。
+  实际：编译通过，输出 selftest_food: OK；阶段 1 集成检查 Food 自检 PASS。
+  理解：能解释空槽/满槽、放入空物品、接收方占用时双方状态保持不变，以及值对象和规则表的接口。
+
+------------------------------------------------------------------------
+记录 2
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 2 鸡蛋箱、空桌取放和 PickupSelfCheck / B（HA0RANHUB）/ 2026-12-09
+
+代码对应位置
+  Classes/Gameplay/EggCrate.h/.cpp     鸡蛋箱发蛋与手满拒绝
+  Classes/Gameplay/EmptyTable.h/.cpp   空桌食材放入/取出
+  Classes/Gameplay/PickupSelfCheck.h/.cpp 29 条阶段 2 自检
+  scripts/selftest_pickup.cpp/.ps1     独立自检入口
+  CMakeLists.txt                       新增源文件和头文件登记
+
+AI 帮了什么
+  生成/修改：AI 按接口和失败保留原则整理接口语义表，并辅助 29 条边界断言和独立自检入口。
+  排错：AI 辅助设计反向验证；B 在构建副本中删除鸡蛋箱手满检查后，3 条断言按预期失败，退出码 1。
+  未采用：无；需本人复核点见阶段文档。
+
+原始对话
+  docs/ai/conversations/B_阶段2_鸡蛋箱与空桌.md
+
+本人验证
+  操作：MSVC 编译，运行 selftest_pickup.ps1；完整游戏构建。
+  实际：编译 0 警告，SELFCHECK PASS，selftest_pickup: OK，29 条断言通过；
+    删除手满检查后 3 条断言失败；完整游戏构建通过。
+  理解：能解释发蛋、空桌放入/取出、手满、桌满、接收方占用和“成功才清空手持物”的边界。
+
+------------------------------------------------------------------------
+记录 3
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 3 煎蛋锅、装盘台、垃圾桶、煎蛋成品和 FriedEggSelfCheck / B（HA0RANHUB）/ 2026-12-10
+
+代码对应位置
+  Classes/Gameplay/FryingPan.h/.cpp     单个煎蛋锅
+  Classes/Gameplay/WokStation.h         双锅管理
+  Classes/Gameplay/PlatingStation.h/.cpp 装盘台与失败保留
+  Classes/Gameplay/TrashBin.h/.cpp      垃圾桶
+  Classes/Gameplay/FriedEggDish.h/.cpp  煎蛋成品和标签
+  Classes/Gameplay/FriedEggSelfCheck.h/.cpp 108 条新增断言
+  scripts/selftest_fried_egg.cpp/.ps1   独立自检入口
+
+AI 帮了什么
+  生成/修改：AI 按 B 确定的失败保留原则整理失败边界表，并辅助 108 条断言和自检入口。
+  排错：AI 辅助检查入锅、取出、装盘、丢弃和双锅独立状态的失败路径。
+  未采用：无；需本人复核点见阶段文档。
+
+原始对话
+  docs/ai/conversations/B_阶段3_煎蛋锅与装盘台.md
+
+本人验证
+  操作：编译并运行 selftest_fried_egg.ps1；回归阶段 1、阶段 2 自检。
+  实际：selftest_fried_egg: OK，阶段 3 新增 108 条断言通过，阶段 1/2 回归通过。
+  理解：能解释双锅独立加热、失败原子性、装盘失败保留、焦蛋丢弃和成品标签。
+
+------------------------------------------------------------------------
+记录 4
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 4 五菜原料、砧板切配、多料锅、装盘和 Stage4SelfCheck / B（HA0RANHUB）/ 2026-12-13
+
+代码对应位置
+  Classes/Gameplay/BeefBox.h/.cpp       牛肉取料
+  Classes/Gameplay/RiceBin.h/.cpp       米饭取料
+  Classes/Gameplay/CuttingBoard.h/.cpp  牛肉/香菇切配
+  Classes/Gameplay/FryingPan.h/.cpp     多料锅
+  Classes/Gameplay/PlatingStation.h/.cpp 多料成品装盘
+  Classes/Gameplay/DishRules.h/.cpp     五菜成品规则
+  Classes/Gameplay/Stage4SelfCheck.h/.cpp 阶段 4 自检
+  scripts/selftest_stage4.cpp/.ps1      独立自检入口
+
+AI 帮了什么
+  生成/修改：AI 按 B 确定的失败原子性原则整理失败原子性表，并辅助 Stage4SelfCheck 和自检入口。
+  排错：AI 辅助检查取料、切配、入锅、取出、装盘的失败保留和多料熟度/受热时间。
+  未采用：无；需本人复核点见阶段文档。
+
+原始对话
+  docs/ai/conversations/B_阶段4_五菜与切配.md
+
+本人验证
+  操作：编译并运行 selftest_stage4.ps1；回归阶段 3 煎蛋自检。
+  实际：selftest_stage4: OK，五菜供给、切配、多料锅、混合生熟回锅、成菜和装盘通过；
+    阶段 3 煎蛋回归通过。
+  理解：能解释切配进度属于切配台、半切牛肉取走后进度清零、多料锅失败原子性和装盘失败保留。
+
+------------------------------------------------------------------------
+记录 5
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 5 炭烤位、青椒/香菇取料、四道炭烤菜和 Stage5SelfCheck / B（HA0RANHUB）/ 2026-12-16
+
+代码对应位置
+  Classes/Gameplay/PepperBox.h/.cpp     青椒取料
+  Classes/Gameplay/MushroomBox.h/.cpp   香菇取料
+  Classes/Gameplay/GrillStation.h/.cpp  两个独立炭烤位
+  Classes/Gameplay/FryingPan.h/.cpp     多料烤位
+  Classes/Gameplay/Stage5SelfCheck.h/.cpp 97 条阶段 5 自检
+  scripts/selftest_stage5.cpp/.ps1      独立自检入口
+  docs/checks/STAGE5.md                 阶段 5 验收记录
+
+AI 帮了什么
+  生成/修改：AI 按 B 确定的第二关加工规则整理边界表，并辅助 97 条断言和接口说明。
+  排错：AI 辅助检查青椒免切、香菇/牛肉切 2 秒、两炉独立计时、满炉、重复原料和焦料拒绝。
+  未采用：无；需本人复核点见阶段文档。
+
+原始对话
+  docs/ai/conversations/B_阶段5_炭烤位.md
+
+本人验证
+  操作：编译并运行 selftest_stage5.ps1；回归 selftest_stage4 和 selftest_fried_egg。
+  实际：输出 [stage5] 97 checks, 0 failed 和 selftest_stage5: OK；阶段 4、煎蛋回归通过。
+  理解：能解释青椒免切、香菇/牛肉先切、两炉独立、半熟组合取出再放回和四道炭烤菜标签。
+
+备注：该分支完成但未合入最终主线，最终主线使用统一的加工入口。
+
+------------------------------------------------------------------------
+记录 6
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 6 烤位容量、装盘失败保留、Stage6SelfCheck 和构建说明 / B（HA0RANHUB）/ 2026-12-18
+
+代码对应位置
+  Classes/Gameplay/FryingPan.h/.cpp     烤位容量设置
+  Classes/Gameplay/Stage6SelfCheck.h/.cpp 28 条阶段 6 断言
+  Classes/World/GameScene.cpp           B 分支的容量和提示接线
+  scripts/selftest_stage6.cpp/.ps1      独立自检入口
+  README.md                             环境和构建说明
+  docs/checks/STAGE6_B.md               阶段 6 检查记录
+
+AI 帮了什么
+  生成/修改：AI 按 B 确定的阶段 6 边界整理 28 条断言、README 和阶段 6 检查记录。
+  排错：AI 辅助检查生食、脏盘、已装菜盘装盘失败时源食材和原盘保留，以及烤位容量为两份。
+  未采用：无；需本人复核点见阶段文档。
+
+原始对话
+  docs/ai/conversations/B_阶段6_加工修复与失败保留.md
+
+本人验证
+  操作：编译 Debug/Release，运行 selftest_stage6 和阶段 1/2/3/4 自检。
+  实际：selftest_stage6: OK，28 条断言通过；阶段 1/2/3/4 回归通过；Debug、Release 完整构建 BUILD_OK。
+  理解：能解释“成功才清空源食材”、脏盘/已装菜盘拒绝、无效盘号先拒绝和烤位容量限制。
+
+备注：该分支完成但未合入最终主线，最终主线使用统一的加工入口。
+
+------------------------------------------------------------------------
+记录 7
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 7 低面数模型、招牌、两摊环境和资源文档 / B（HA0RANHUB）/ 2026-12-19 至 2026-12-20
+
+代码对应位置
+  scripts/generate_stage7_sample_models.py  32 个低面数模型生成脚本
+  scripts/generate_stage7_signs.ps1         招牌 OBJ 和 PNG 生成脚本
+  Resources/stall/*.obj、*.mtl、*.png       模型、材质和纯色贴图
+  Classes/World/GameScene.cpp               模型按状态切换和两摊环境接入
+  docs/checks/STAGE7_B.md                   模型清单、资源来源、截图和复现命令
+
+AI 帮了什么
+  生成/修改：AI 尝试 MiniMax 图片生成，因平台鉴权未产出图片；随后分析 OBJ/Blender 路线，
+    最终用程序化 OBJ 做可运行小样；AI 编写并运行模型生成脚本，整理模型清单、资源来源和截图。
+  未采用：MiniMax 图片生成、AI 图生 3D；最终资产为程序化 OBJ/MTL，未从外部下载模型和贴图。
+  本人修改：B 确定交付范围、模型清单和场景接入，负责模型比例、朝向、材质路径、游戏内显示和最终确认。
+
+原始对话
+  docs/ai/conversations/B_阶段7_模型与招牌.md
+
+本人验证
+  操作：运行 generate_stage7_sample_models.py、generate_stage7_signs.ps1 和 Release 构建。
+  实际：32 个 OBJ 生成成功，2 个招牌 OBJ 和 2 张 PNG 生成成功；Release 构建成功；
+    启动自检通过；第一关、第二关和模型检查截图已保存。
+  理解：能解释 OBJ/MTL/PNG 的关系、模型朝向、材质路径、程序化生成和场景按状态切换模型。
+
+------------------------------------------------------------------------
+记录 8
+------------------------------------------------------------------------
+任务 / 人 / 日期
+  阶段 8 两处加热位连续进度条、切配/洗盘反馈、多料中间状态和两关九菜实测 / B（HA0RANHUB）/ 2026-12-21
+
+代码对应位置
+  Classes/World/GameHud.cpp             两处加热位、切配、洗盘进度控件和 refreshProgressBars()
+  Classes/World/GameScene.h             progressDraw_、wokProgressLabels_、boardProgressLabel_、sinkProgressLabel_
+  Classes/World/GameScene.cpp           进度条相机投影和多料模型选择
+  scripts/generate_stage7_sample_models.py 108 组 mix_* 和 9 个 dish_food_* 生成
+  Resources/stall/mix_*、dish_food_*     多料中间状态和成品菜模型
+  docs/checks/STAGE8_B.md               两关九菜实测、截图和异常记录
+  scripts/selftest_nine_dishes.cpp/.ps1 九菜代码自检（本地验证，未纳入最终分支）
+
+AI 帮了什么
+  生成：AI 生成提交 1 的两处加热位进度条代码，并调用 GLM-5.3-Flash 审查；审查结论为通过。
+  修改：B 要求把进度条移到工位下方，AI 改为相机投影位置；B 要求补齐切配/洗盘反馈，
+    AI 增加 board_.CutProgress() 和 washProgress(id)/washDuration() 显示。
+  模型：AI 在生成脚本中增加 108 组 mix_* 和 9 个 dish_food_*；B 纠正“鸡蛋熟+米饭熟”应显示
+    无盘蛋炒饭模型，AI 调整显示选择；B 要求减少新增 PNG，AI 改为复用现有食材/成品菜贴图。
+  未采用：侧面板布局；每份组合单独生成 450 张材质 PNG。
+
+原始对话
+  docs/ai/conversations/B_阶段8_连续进度条与九菜.md
+
+本人验证
+  操作：Release 构建，运行五个既有自检脚本；本地运行 selftest_nine_dishes.ps1；
+    实机检查两处加热、切配、洗盘、多料中间状态和两关九菜。
+  实际：五个既有自检通过；selftest_nine_dishes 493 项检查，0 失败；
+    Release 构建通过；两关九菜逐道实测；两处同时加热、可取、烧焦截图已保存；
+    108 组多料中间状态和成品菜显示已实机确认。
+  理解：能解释 CookProgress() 取最慢一份、已焦 > 全熟 > 加热中、空位隐藏、双位独立、
+    切配/洗盘进度保留、108 组组合选择和无盘成品菜显示。
+
+------------------------------------------------------------------------
+未采用 / 需本人复核的点
+------------------------------------------------------------------------
+1. 阶段 1 不强制继承和值语义优先；最终采用值对象 + 规则表。
+2. 阶段 2 需复核：正式源码保留鸡蛋箱手满检查；构建副本删除检查后复跑反向验证。
+3. 阶段 3 需复核：入锅、取出、装盘、丢弃和双锅独立状态的失败保留分支。
+4. 阶段 4 需复核：切配进度归属、半切牛肉取走清零、多料回锅和装盘失败保留。
+5. 阶段 5 需复核：青椒免切、香菇/牛肉切 2 秒、两炉独立计时和四道炭烤菜标签。
+6. 阶段 6 需复核：烤位容量两份、装盘失败保留和脏盘/已装菜盘拒绝。
+7. 阶段 7 未采用 MiniMax 图片生成和 AI 图生 3D；最终采用程序化 OBJ/MTL；需复核模型比例、朝向、材质路径和游戏内显示。
+8. 阶段 8 未采用侧面板布局；进度条最终放在工位下方，由相机投影计算位置；未采用每份组合单独生成材质 PNG，最终复用现有食材和成品菜贴图；需复核两处加热位、切配/洗盘、108 组中间状态和两关九菜最终验收。
+9. 阶段 5、阶段 6 的 B 分支自检脚本不在最终主线中；最终主线使用统一的加工和自检入口。

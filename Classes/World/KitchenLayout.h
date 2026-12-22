@@ -11,13 +11,11 @@ constexpr int kLevel1Rows = 6;
 constexpr float kLevel1SpawnX = 4.0f;
 constexpr float kLevel1SpawnZ = 2.0f;
 
-// === [本步新增：第五阶段] begin ===
 // 两张地图共用格子尺寸，地图和碰撞读取同一关卡。
 enum class LevelId { Rice, Grill };
 struct SpawnPoint { float x; float z; };
 SpawnPoint SpawnFor(LevelId level);
 
-// === [本步新增：第五阶段] end ===
 // 工位类型枚举：第一关实际有 18 个工位（含 6 张空桌）
 enum class StationKind
 {
@@ -33,11 +31,9 @@ enum class StationKind
     DirtyReturn,    // 脏盘回收台
     WashSink,       // 洗盘水槽
     PlateRack,      // 净盘架
-    // === [本步新增：第五阶段] begin ===
     PepperBin,      // 青椒筐
     MushroomBin,    // 香菇筐
     Grill           // 炭烤位
-    // === [本步新增：第五阶段] end ===
 };
 
 // 单个工位的地图格描述
@@ -50,12 +46,10 @@ struct StationCell
     const char* label = "";                     // 英文显示名称
 };
 
-// === [本步新增：第五阶段] begin ===
 // 点为通道，其余字符为工位。两张图均按行列顺序编号空桌和加热位。
 const std::array<const char*, kLevel1Rows>& MapFor(LevelId level);
 std::vector<StationCell> BuildStations(LevelId level);
 bool CanStandAt(float x, float z, LevelId level = LevelId::Rice);
-// === [本步新增：第五阶段] end ===
 
 // 按角色位置与单位朝向筛选距离足够近且最面对的一格工位，返回 stations 下标，未命中返回 -1
 int FindTargetStation(const std::vector<StationCell>& stations,

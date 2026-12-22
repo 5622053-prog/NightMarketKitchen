@@ -1,4 +1,3 @@
-// === [本步新增：阶段4一局状态] begin ===
 #include "World/RoundState.h"
 #include <algorithm>
 #include <cmath>
@@ -38,4 +37,3 @@ int RoundState::secondsLeft() const
     return static_cast<int>(std::ceil(remaining_));
 }
 }
-// === [本步新增：阶段4一局状态] end ===

@@ -137,3 +137,6 @@ AI 帮了什么
     - 结论：把 `Resources/home_fade.png` 纳入源文件检查、复制和解压验证；默认包名改 Stage8；
     - 验证：Release 构建、`PACKAGE_OK`、`PACKAGE_VERIFY_OK`。
 
+对话索引
+阶段 1 见 conversations/2026-12-03_刘琦_C-plate-cycle.md 和 conversations/2026-12-06_刘琦_C-plate-cycle_阶段1复核.md。
+后续上述议题为登记摘要。由 C 按实际采用范围补交对应对话和日期，存入 conversations/C_*。

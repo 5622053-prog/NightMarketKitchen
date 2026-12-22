@@ -433,7 +433,7 @@ bool GameScene::init()
     const bool ok = foodOk && platesOk && pickupOk && cookingOk && ordersOk &&
                     stoveOk && recipeOk && timedOk;
     selfCheckSummary_ = ok ? "" : "Self-check failed";
-    CCLOG("Stage 4 checks: %s", ok ? "PASS" : "FAIL");
+    CCLOG("Startup checks: %s", ok ? "PASS" : "FAIL");
 
     // 2. 初始化地图数据与 3D / 2D 视图层
     stations_ = nmk::BuildStations(level_);
@@ -1067,7 +1067,6 @@ void GameScene::update(float dt)
 {
     // 暂停、结算后不推进任何模块。与移动一样，切窗时限制单帧最大步长。
     if (inHome_ || inSettings_ || inLevelMenu_ || !round_.playing()) return;
-    // === [本步新增：第八阶段整合说明] begin ===
     // 所有模块共用同一段有效时间。先移除超时单，再消费 E 键请求，避免压秒重复结算。
     const float stepDt = round_.advance(std::min(dt, 0.05f));
     const auto oldCount = orderBook_.orderCount();
@@ -1186,7 +1185,6 @@ void GameScene::update(float dt)
         refreshVisuals();
     }
     refreshProgressBars();
-    // === [本步新增：第八阶段整合说明] end ===
 }
 
 void GameScene::syncReturnedPlates()
@@ -1260,7 +1258,7 @@ void GameScene::handleInteract()
     refreshProgressBars();
 }
 
-// 三种原料共用空手检查，具体物品由 B 的供给工位写入。
+// 五种原料共用空手检查。米、蛋、牛肉调用供给对象，青椒和香菇直接构造食材。
 void GameScene::takeIngredient(nmk::StationKind kind)
 {
     if (handKind_ != HandKind::None)

@@ -1,6 +1,5 @@
 #pragma once
 
-// === [本步新增：阶段4一局状态] begin ===
 namespace nmk
 {
 // 一局的总时间由这里管理。每一张订单的寿命仍由 OrderBook 管理。
@@ -23,4 +22,3 @@ private:
     RoundStatus status_ = RoundStatus::Playing;
 };
 }
-// === [本步新增：阶段4一局状态] end ===

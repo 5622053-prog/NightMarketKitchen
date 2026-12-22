@@ -41,8 +41,8 @@ flowchart TB
     subgraph B["B：食材与加工"]
         Board["CuttingBoard"]
         Woks["std::array&lt;WokStation, 2&gt;<br/>WokStation = FryingPan"]
-        Ingredient["RiceBin / EggCrate / BeefBox<br/>PepperBin / MushroomBin"]
-        Surface["EmptyTable[6] / PlatingStation / TrashBin"]
+        Ingredient["RiceBin / EggCrate / BeefBox"]
+        Surface["vector 存放 6 张 EmptyTable / PlatingStation / TrashBin"]
         FoodRules["FoodRules<br/>加工、火候与可取规则"]
         Types["FoodTypes<br/>FoodPiece / Item / FoodTag / DishId"]
         Slot["FoodSlot<br/>单槽位：切配/锅内食材"]
@@ -84,14 +84,16 @@ flowchart TB
     Orders -.-> Types
     Scores -.-> Types
     Flow -.->|记录 plateId 的位置| Plates
-    Recipe -.-> SelfCheck
-    Plates -.-> SelfCheck
-    Orders -.-> SelfCheck
+    SelfCheck -.-> Recipe
+    SelfCheck -.-> Plates
+    SelfCheck -.-> Orders
 ```
 
-实线表示对象持有或组合，虚线表示调用、查询或依赖规则函数；`HUD` 和 Cocos 节点属于 `GameScene` 的显示层，不另造业务状态。`GameScene` 持有各对象，`KitchenLayout`、`FoodRules`、`FoodTypes` 和 `RecipeBook` 提供规则或类型查询，`OrderBook` 只向 `PlateSystem` 查询盘状态，分数只保存在订单簿一处。`PlateSystem` 内部固定管理 4 只 `Plate`；`OrderBook` 保存当前最多 2 张订单。
+实线表示对象持有或组合，虚线表示调用、查询或依赖规则函数；`HUD` 和 Cocos 节点属于 `GameScene` 的显示层，不另造业务状态。`GameScene` 持有各对象，`KitchenLayout`、`FoodRules`、`FoodTypes` 和 `RecipeBook` 提供规则或类型查询，`OrderBook` 先向 `PlateSystem` 查询盘状态，匹配后调用其 `tryServe` 使餐盘进入待回收状态，分数只保存在订单簿一处。`PlateSystem` 内部固定管理 4 只 `Plate`；`OrderBook` 保存当前最多 2 张订单。
 
 A 子图中的“输入与交互分派”“移动、碰撞与工位目标”“场景节点与显示”“流程与盘位置”是 `GameScene` 的方法组或字段，不是独立业务对象；它们表示 A 负责的输入、移动、碰撞、工位选择、场景显示、流程切换和盘位置记录。主页/设置/选关/HUD 的界面实现由 C 参与，B 参与加工进度显示，A 负责把它们接进场景流程。
+
+青椒箱和香菇箱是工位类型，GameScene::takeIngredient 通过 MakePiece 构造食材。
 
 图中归属：A 负责场景、角色、碰撞、工位选择、局时和显示层；B 负责食材、切配、加热、加工反馈和加工模型；C 负责配方、盘循环、订单匹配和计分。
 
@@ -100,8 +102,7 @@ A 子图中的“输入与交互分派”“移动、碰撞与工位目标”“
 ```mermaid
 stateDiagram-v2
     [*] --> Free
-    Free --> Loaded: 装菜成功（1～2 件）
-    Loaded --> Loaded: 同盘追加第二件
+    Free --> Loaded: 九道菜均按一份成品装盘
     Loaded --> AwaitingReturn: 交单成功（OrderBook 消单并加分）
     Loaded --> Dirty: 倒菜 / 清理焦食
     AwaitingReturn --> Dirty: 回收计时到（默认 3 秒）
@@ -124,6 +125,7 @@ sequenceDiagram
     participant GameScene
     participant KitchenLayout
     participant FryingPan
+    participant PlatingStation
     participant RecipeBook
     participant PlateSystem
     participant OrderBook
@@ -131,16 +133,22 @@ sequenceDiagram
     Note over GameScene,OrderBook: 每帧同一 stepDt：先推进局时和订单并移除超时单，再消费 E；暂停时整段不执行
     Note over OrderBook: 订单 points 在下单 addOrder 时由 ScoreRules 写入，交单只使用已存值
     Player->>GameScene: 按 E 设置 interactPending_
-    GameScene->>GameScene: handleInteract() 使用上一帧的 selectedStationIndex_
-    GameScene->>RecipeBook: CheckRecipe(food)
-    GameScene->>PlateSystem: 核对盘号、Free 状态和件数
-    alt 配方、盘状态和件数均成功
-        GameScene->>PlateSystem: tryPlate(plateId, tag) 或 tryAddItem
-        PlateSystem-->>GameScene: Ok
-        GameScene->>FryingPan: Take()/清空对应锅位
-        GameScene->>GameScene: 清桌或清手持并更新显示
-    else 失败
-        GameScene-->>Player: 保留原物并给出原因
+    GameScene->>KitchenLayout: handleInteract 中按当前位置和朝向重新选工位
+    GameScene->>FryingPan: 持净盘面对锅，Peek 读取食材
+    GameScene->>PlateSystem: 检查盘号有效且状态为 Free
+    alt 焦食
+        GameScene->>PlateSystem: tryPlate 写入焦食标签，供清理
+    else 普通食材
+        GameScene->>RecipeBook: CheckRecipe 核对食材与加工状态
+        opt 匹配成功
+            GameScene->>PlatingStation: PlateDishOnPlate 传入食材副本
+            PlatingStation->>PlateSystem: tryPlate 写入成品标签
+        end
+    end
+    alt 装盘成功
+        GameScene->>FryingPan: Clear 清空这一口锅
+    else 装盘失败
+        GameScene-->>Player: 保留原物并显示原因
     end
 
     Player->>GameScene: 出餐口按 E
@@ -150,12 +158,13 @@ sequenceDiagram
         OrderBook->>PlateSystem: tryServe(plateId)
         PlateSystem-->>OrderBook: AwaitingReturn
         OrderBook->>OrderBook: 取最早有效同菜单的 points，移除该单并累计分数
-        OrderBook-->>GameScene: Ok，servedCount 增加
+        OrderBook-->>GameScene: Ok
+        GameScene->>GameScene: 清手、同步盘位并增加完成单数
     else 无单、生食、焦食、错菜或过期
         OrderBook-->>GameScene: 返回具体失败原因
         Note over PlateSystem: 保留盘内菜和盘状态，不吞盘
     end
-    Note over GameScene,KitchenLayout: 移动结束后才重新选目标；本帧的 selectedStationIndex_ 供下一帧 E 使用
+    Note over GameScene,KitchenLayout: 移动后再次选目标，用于持续操作和选中框
     GameScene->>KitchenLayout: FindTargetStation(stations_, playerX_, playerZ_, faceX_, faceZ_)
     KitchenLayout-->>GameScene: 目标工位下标或 -1
 ```
@@ -163,7 +172,7 @@ sequenceDiagram
 每帧 `GameScene::update` 的实际顺序：
 
 1. 主页、设置、选关、暂停和结算状态直接返回，不推进任何模块；
-2. 取 `min(dt, 0.05f)` 作为统一 `stepDt`，先推进 `RoundState`，再用同一 `stepDt` 推进 `OrderBook` 并移除超时单；
+2. 将 `min(dt, 0.05f)` 传入 `RoundState::advance`，以返回的本局有效时长作为 `stepDt`，再用同一 `stepDt` 推进 `OrderBook` 并移除超时单；
 3. 如果本帧局时归零，停止输入并刷新 HUD，不再处理 E；
 4. 营业中先消费 E 的 `interactPending_`，避免同一帧先交单后被超时单重复处理；
 5. 处理补单计时、移动与分轴碰撞、目标工位选择、砧板/加热位/盘子推进，最后刷新 HUD 和进度条。
@@ -186,7 +195,7 @@ sequenceDiagram
 | 加分方向 | 本项目实现内容 | 演示与核查方式 |
 | --- | --- | --- |
 | 功能扩展 | 4 只固定盘的回收、洗盘闭合；普通桌装盘；持净盘从锅或桌直接取菜；焦食装盘，倒进垃圾桶后保留脏盘并继续循环 | 游戏中连续用完 4 只盘，演示焦食拒收、倒菜、洗净和同一只盘再用 |
-| 代码质量 | 8 套模块自检与 5 个命令行自检脚本；失败操作保留原食材；`Classes/` 下 0 处 C 风格强制转换 | 运行 `scripts/selftest_*.ps1` 查看 `SELFCHECK PASS` 和 `GameScene::init` 日志 |
+| 代码质量 | 8 套启动自检与 4 套独立命令行测试（cooking 复用 fried_egg）；失败操作保留原食材；`Classes/` 下 0 处 C 风格强制转换 | 分别运行 scripts 下的 selftest_food、selftest_pickup、selftest_fried_egg、selftest_stage4 脚本 查看 `SELFCHECK PASS` 和 `GameScene::init` 日志 |
 | 协作工程 | 86+ 次三人分支提交与 PR 整合；可复现构建脚本与带自动解压验证的打包脚本 | 查看分支和 PR 历史，运行 `build.ps1`、`package-release.ps1` |
 | 体验平台 | 两张原创 3D 主题摊位，108 组多料中间态模型；3D 投影连续进度条；主页缩放和 F11 全屏；双烤位同时加热、走远仍看进度；主菜单鼠标/键盘 | 在主页缩放、按 F11；双工位同时加热后走远查看火候和底部提示 |
 

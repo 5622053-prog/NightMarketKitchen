@@ -41,9 +41,7 @@ enum class RecipeResult : std::uint8_t {
     MissingIngredient,   // 是某道菜的子集，缺料
     ExtraIngredient,     // 重复/超量
     NoMatchingDish,      // 不属于任何一道菜
-    // === [本步新增：第五阶段] begin ===
     MushroomNotCut,      // 香菇没有切
-    // === [本步新增：第五阶段] end ===
 };
 
 struct RecipeMatch {

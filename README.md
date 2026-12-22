@@ -50,10 +50,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps
 ## 项目材料
 
 - [第八阶段整合与验收](docs/checks/STAGE8_A.md)
+- [第八阶段 B 九菜实测](docs/checks/STAGE8_B.md)
 - [第八阶段 C 验收记录](docs/checks/STAGE8_C.md)
 
 - [架构、C++ 特性与答辩演示](docs/PROJECT.md)
 - [第五阶段验收](docs/checks/STAGE5.md)
 - [第六阶段验收与试玩反馈](docs/checks/STAGE6.md)
 - [第三方资源与许可](docs/THIRD_PARTY.txt)
-- [AI 采用范围](docs/ai/A_SCENE_AI.txt)、[成员已有记录](docs/ai/AI_USAGE.txt)
+- [AI 采用范围](docs/ai/A_SCENE_AI.txt)、[B 核对记录](docs/ai/B_GAMEPLAY_AI.txt)、[C 使用登记](docs/ai/AI_USAGE.txt)

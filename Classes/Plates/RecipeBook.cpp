@@ -16,7 +16,6 @@
 namespace nmk {
 namespace {
 
-// === [本步新增：第五阶段] begin ===
 struct Counts {
     int rice = 0;
     int egg = 0;
@@ -77,7 +76,6 @@ bool AddIngredient(Counts& counts, IngredientId id) {
     }
 }
 
-// === [本步新增：第五阶段] end ===
 }  // namespace
 
 const char* ToString(RecipeResult result) {
@@ -129,13 +127,11 @@ RecipeMatch CheckRecipe(const Item& ingredients) {
         if (piece.id == IngredientId::Beef && piece.cut != CutState::Cuted) {
             return MakeResult(DishId::None, RecipeResult::BeefNotCut);
         }
-        // === [本步新增：第五阶段] begin ===
         if (piece.id == IngredientId::Mushroom && piece.cut != CutState::Cuted) {
             return MakeResult(DishId::None, RecipeResult::MushroomNotCut);
         }
         if (counts.rice > 1 || counts.egg > 1 || counts.beef > 1 ||
             counts.pepper > 1 || counts.mushroom > 1)
-        // === [本步新增：第五阶段] end ===
         {
             return MakeResult(DishId::None, RecipeResult::ExtraIngredient);
         }

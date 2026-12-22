@@ -100,9 +100,7 @@ private:
     void interactWithWok(int wokIndex);
     void interactWithPlateRack();
     void interactWithPlatingStation();
-    // === [本步新增：持盘取菜和焦食装盘] begin ===
     bool tryPlateFood(nmk::PlateId plateId, const nmk::Item& food);
-    // === [本步新增：持盘取菜和焦食装盘] end ===
     void plateHeldFood(nmk::PlateId plateId);
     void interactWithServingCounter(); // A 只接收操作与维护盘位置，交单和得分调用 C 的 OrderBook
     void interactWithDirtyReturn();

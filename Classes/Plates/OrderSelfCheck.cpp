@@ -337,10 +337,8 @@ bool RunStage4OrderSelfCheck() {
     // ---- 20. 默认时长、无效菜、非法时长 ----
     book.reset();
     check(!book.addOrder(DishId::None, 10.0f), "case20 None dish is refused");
-    // === [本步新增：第五阶段] begin ===
     check(!book.addOrder(static_cast<DishId>(999), 10.0f),
           "case20 unknown dish without score is refused");
-    // === [本步新增：第五阶段] end ===
     check(book.orderCount() == 0u, "case20 invalid orders do not change the book");
     check(book.addOrder(DishId::FriedRice), "case20 default order time is accepted");
     check(book.orderTimeLimitAt(0) == kDefaultOrderSeconds &&

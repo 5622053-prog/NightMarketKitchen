@@ -194,7 +194,6 @@ bool RunRecipeSelfCheck() {
     check(CheckRecipe(Mix({Cooked(static_cast<IngredientId>(999))})).result == RecipeResult::UnknownIngredient,
           "unknown ingredient refused");
 
-    // === [本步新增：第二关配方补测] begin ===
     // 选自 C 的 PR #16。菜单隔离继续用场景回归验证。
     const auto wholeBeef = Cooked(IngredientId::Beef);
     check(MatchRecipe(Mix({beef, mushroom})) == DishId::MushroomBeefSkewer,
@@ -223,7 +222,6 @@ bool RunRecipeSelfCheck() {
           "pepper beef platter uses the configured score");
     check(ScoreForDish(DishId::MushroomBeefSkewer) == kMushroomBeefScore,
           "mushroom beef platter uses the configured score");
-    // === [本步新增：第二关配方补测] end ===
 
     // ---- 7. 米饭的切配状态不影响结果 ----
     check(CheckRecipe(Mix({Cooked(IngredientId::Rice, CutState::Cuted)})).dish ==

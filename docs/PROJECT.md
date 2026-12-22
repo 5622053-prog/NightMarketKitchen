@@ -23,6 +23,151 @@
 
 餐盘的一般状态顺序为 **净空盘 → 已装菜 → 等待回收 → 脏盘 → 洗盘中 → 净空盘**。倒菜时已装菜直接变为脏盘。暂停时局时、订单、加热、回收和洗盘一起停止。切关或重开时清零相关状态。
 
+## 结构、状态与时序图
+
+### 对象组合关系
+
+```mermaid
+flowchart TB
+    subgraph A["A：场景与集成"]
+        Scene["GameScene : public cocos2d::Scene"]
+        Round["RoundState<br/>局时 / 暂停 / 结算"]
+        Layout["KitchenLayout<br/>MapFor / BuildStations / CanStandAt / FindTargetStation"]
+        Input["输入与交互分派（方法组）<br/>WASD / E / F / P / R / M<br/>handleInteract / interactPending_"]
+        Motion["移动、碰撞与工位目标（字段/方法）<br/>playerX_ / playerZ_ / faceX_ / faceZ_<br/>stations_ / selectedStationIndex_<br/>CanStandAt / FindTargetStation"]
+        View["场景节点与显示（方法组）<br/>worldCamera_ / chef_ / 灯光<br/>refreshVisuals / refreshProgressBars"]
+        Flow["流程与盘位置（方法组/字段）<br/>inHome_ / inSettings_ / inLevelMenu_<br/>startLevel / resetScene / 暂停 / 结算<br/>plateLocations_ / tablePlateIds_ / returnQueue_"]
+    end
+    subgraph B["B：食材与加工"]
+        Board["CuttingBoard"]
+        Woks["std::array&lt;WokStation, 2&gt;<br/>WokStation = FryingPan"]
+        Ingredient["RiceBin / EggCrate / BeefBox<br/>PepperBin / MushroomBin"]
+        Surface["EmptyTable[6] / PlatingStation / TrashBin"]
+        FoodRules["FoodRules<br/>加工、火候与可取规则"]
+        Types["FoodTypes<br/>FoodPiece / Item / FoodTag / DishId"]
+        Slot["FoodSlot<br/>单槽位：切配/锅内食材"]
+    end
+    subgraph C["C：配方、餐盘与订单"]
+        Recipe["RecipeBook<br/>MatchRecipe / CheckRecipe"]
+        Plates["PlateSystem<br/>4 只盘 / 五态 / 回收与洗盘"]
+        PlateN["Plate[4]<br/>状态 + 盘内 0～2 件"]
+        Orders["OrderBook<br/>有效单 / 倒计时 / 匹配"]
+        OrderN["Order（最多 2 张）<br/>目标菜号 / points / remaining"]
+        Scores["ScoreRules<br/>两关九菜分值"]
+        SelfCheck["规则自检（验证模块）<br/>RecipeSelfCheck / OrderSelfCheck / PlateSelfCheck"]
+    end
+    Scene --> Round
+    Scene --> Board
+    Scene --> Woks
+    Scene --> Ingredient
+    Scene --> Surface
+    Scene --> Plates
+    Scene --> Orders
+    Scene --> Input
+    Scene --> Motion
+    Scene --> View
+    Scene --> Flow
+    Scene -.-> Layout
+    Scene -.-> FoodRules
+    Scene -.-> Recipe
+    Board -.-> Types
+    Board --> Slot
+    Woks -.-> Types
+    Woks --> Slot
+    FoodRules -.-> Types
+    Recipe -.-> Types
+    Plates --> PlateN
+    Plates -.-> Types
+    Orders --> OrderN
+    Orders -.->|tryServe 校验与消耗| Plates
+    Orders -.->|addOrder 时取分值| Scores
+    Orders -.-> Types
+    Scores -.-> Types
+    Flow -.->|记录 plateId 的位置| Plates
+    Recipe -.-> SelfCheck
+    Plates -.-> SelfCheck
+    Orders -.-> SelfCheck
+```
+
+实线表示对象持有或组合，虚线表示调用、查询或依赖规则函数；`HUD` 和 Cocos 节点属于 `GameScene` 的显示层，不另造业务状态。`GameScene` 持有各对象，`KitchenLayout`、`FoodRules`、`FoodTypes` 和 `RecipeBook` 提供规则或类型查询，`OrderBook` 只向 `PlateSystem` 查询盘状态，分数只保存在订单簿一处。`PlateSystem` 内部固定管理 4 只 `Plate`；`OrderBook` 保存当前最多 2 张订单。
+
+A 子图中的“输入与交互分派”“移动、碰撞与工位目标”“场景节点与显示”“流程与盘位置”是 `GameScene` 的方法组或字段，不是独立业务对象；它们表示 A 负责的输入、移动、碰撞、工位选择、场景显示、流程切换和盘位置记录。主页/设置/选关/HUD 的界面实现由 C 参与，B 参与加工进度显示，A 负责把它们接进场景流程。
+
+图中归属：A 负责场景、角色、碰撞、工位选择、局时和显示层；B 负责食材、切配、加热、加工反馈和加工模型；C 负责配方、盘循环、订单匹配和计分。
+
+### 餐盘五态循环
+
+```mermaid
+stateDiagram-v2
+    [*] --> Free
+    Free --> Loaded: 装菜成功（1～2 件）
+    Loaded --> Loaded: 同盘追加第二件
+    Loaded --> AwaitingReturn: 交单成功（OrderBook 消单并加分）
+    Loaded --> Dirty: 倒菜 / 清理焦食
+    AwaitingReturn --> Dirty: 回收计时到（默认 3 秒）
+    Dirty --> Washing: 放入空水槽
+    Washing --> Free: 洗满时长后取走
+    note right of Free : 可位于盘架、手中、桌面或装盘台；位置由 A 的盘位表记录
+    note right of AwaitingReturn : 交单后待回收；update(dt) 计时
+    note left of Dirty : 只能取到水槽；空水槽判定在 PlateSystem
+    note left of Washing : 按住 F 推进；松开保留实际进度
+    note right of Loaded : 失败不改变状态；<br/>生食、焦食、错菜、空盘均不交单；<br/>失败的装盘保留原食材
+```
+
+四只固定的盘在 `Free`、`Loaded`、`AwaitingReturn`、`Dirty`、`Washing` 之间转移；总数守恒，水槽同一时刻最多一只盘。失败操作不改变状态：例如脏盘不能直接装菜、未洗净不能取走、焦食和错菜不能交单。暂停时回收计时和洗盘进度一起停止，重开时所有盘回到净空盘。
+
+### 端盘、装菜、交单时序
+
+```mermaid
+sequenceDiagram
+    actor Player
+    participant GameScene
+    participant KitchenLayout
+    participant FryingPan
+    participant RecipeBook
+    participant PlateSystem
+    participant OrderBook
+
+    Note over GameScene,OrderBook: 每帧同一 stepDt：先推进局时和订单并移除超时单，再消费 E；暂停时整段不执行
+    Note over OrderBook: 订单 points 在下单 addOrder 时由 ScoreRules 写入，交单只使用已存值
+    Player->>GameScene: 按 E 设置 interactPending_
+    GameScene->>GameScene: handleInteract() 使用上一帧的 selectedStationIndex_
+    GameScene->>RecipeBook: CheckRecipe(food)
+    GameScene->>PlateSystem: 核对盘号、Free 状态和件数
+    alt 配方、盘状态和件数均成功
+        GameScene->>PlateSystem: tryPlate(plateId, tag) 或 tryAddItem
+        PlateSystem-->>GameScene: Ok
+        GameScene->>FryingPan: Take()/清空对应锅位
+        GameScene->>GameScene: 清桌或清手持并更新显示
+    else 失败
+        GameScene-->>Player: 保留原物并给出原因
+    end
+
+    Player->>GameScene: 出餐口按 E
+    GameScene->>OrderBook: tryServe(plateId, plateSystem)
+    OrderBook->>PlateSystem: isValidId / state / itemCount / item
+    alt 有有效订单且熟菜号匹配
+        OrderBook->>PlateSystem: tryServe(plateId)
+        PlateSystem-->>OrderBook: AwaitingReturn
+        OrderBook->>OrderBook: 取最早有效同菜单的 points，移除该单并累计分数
+        OrderBook-->>GameScene: Ok，servedCount 增加
+    else 无单、生食、焦食、错菜或过期
+        OrderBook-->>GameScene: 返回具体失败原因
+        Note over PlateSystem: 保留盘内菜和盘状态，不吞盘
+    end
+    Note over GameScene,KitchenLayout: 移动结束后才重新选目标；本帧的 selectedStationIndex_ 供下一帧 E 使用
+    GameScene->>KitchenLayout: FindTargetStation(stations_, playerX_, playerZ_, faceX_, faceZ_)
+    KitchenLayout-->>GameScene: 目标工位下标或 -1
+```
+
+每帧 `GameScene::update` 的实际顺序：
+
+1. 主页、设置、选关、暂停和结算状态直接返回，不推进任何模块；
+2. 取 `min(dt, 0.05f)` 作为统一 `stepDt`，先推进 `RoundState`，再用同一 `stepDt` 推进 `OrderBook` 并移除超时单；
+3. 如果本帧局时归零，停止输入并刷新 HUD，不再处理 E；
+4. 营业中先消费 E 的 `interactPending_`，避免同一帧先交单后被超时单重复处理；
+5. 处理补单计时、移动与分轴碰撞、目标工位选择、砧板/加热位/盘子推进，最后刷新 HUD 和进度条。
+
 ## 用到的 C++ 特性
 
 | 特性 | 在哪里用 | 解决什么问题 |
@@ -31,6 +176,19 @@
 | 封装与对象组合 | `GameScene` 持有 `RoundState`、烤位、订单簿和盘子系统 | 各对象维护自己的状态。场景调用接口即可，避免在 HUD 或输入层重复写加工与计分规则 |
 | STL 容器 | `std::array` 管两个加热位和两个订单位置，`std::deque` 管待取脏盘，`std::vector` 保存实际工位和订单 | 固定数量用数组，按回收顺序取盘用队列，可变条数用向量 |
 | 运算符重载 | `FoodPiece`、`Item` 的 `operator==`，见 `FoodTypes.h` | 自检可直接比较操作前后的食材，验证失败时类型、切配和累计火候均保留 |
+| 函数重载 | `FryingPan.h` 20～23 行 `CookProgress()` / `CookProgress(int index)`；`FoodRules.h` 的 `IsReadyToPlate(const FoodPiece&)` / `IsReadyToPlate(const Item&)`；`PlateSystem.h` 125～126 行 `update(float, bool)` / `update(float)` | 同一操作按食材形态或调用参数选择实现，默认参数和旧调用保持兼容 |
+| 枚举类 | `CookState`、`DishId`、`PlateState`、`PlateResult`、`OrderResult`、`RoundStatus` 等均为 `enum class` | 状态和结果有明确作用域，避免整数误传和隐式转换 |
+| Lambda | `GameScene.cpp` 的 `std::any_of` 判断焦料；`GameHud.cpp` 的 `makeProgressLabel`、`drawProgressTag`；`OrderBook.cpp` 的过期单过滤 | 就地表达一次性的查找、绘制和清理条件，不增加全局函数 |
+| 类型转换 | `Classes/` 下 0 处 C 风格强制转换；全用 `static_cast` / `dynamic_cast`，例如 `FoodTypes.h` 的枚举/数值转换和 `GameScene.cpp` 对 `GLViewImpl` 的 `dynamic_cast` | 明确转换边界，减少旧式强制转换带来的隐式风险 |
+
+## 加分项与核查方法
+
+| 加分方向 | 本项目实现内容 | 演示与核查方式 |
+| --- | --- | --- |
+| 功能扩展 | 4 只固定盘的回收、洗盘闭合；普通桌装盘；持净盘从锅或桌直接取菜；焦食装盘，倒进垃圾桶后保留脏盘并继续循环 | 游戏中连续用完 4 只盘，演示焦食拒收、倒菜、洗净和同一只盘再用 |
+| 代码质量 | 8 套模块自检与 5 个命令行自检脚本；失败操作保留原食材；`Classes/` 下 0 处 C 风格强制转换 | 运行 `scripts/selftest_*.ps1` 查看 `SELFCHECK PASS` 和 `GameScene::init` 日志 |
+| 协作工程 | 86+ 次三人分支提交与 PR 整合；可复现构建脚本与带自动解压验证的打包脚本 | 查看分支和 PR 历史，运行 `build.ps1`、`package-release.ps1` |
+| 体验平台 | 两张原创 3D 主题摊位，108 组多料中间态模型；3D 投影连续进度条；主页缩放和 F11 全屏；双烤位同时加热、走远仍看进度；主菜单鼠标/键盘 | 在主页缩放、按 F11；双工位同时加热后走远查看火候和底部提示 |
 
 ## 现场演示分工
 
@@ -40,6 +198,6 @@
 
 ## 贡献与来源
 
-角色分工为 A 场景和集成、B 食材与加工、C 配方订单与盘子。个人贡献以实际提交为准。第五阶段整合见 [PR #15](https://github.com/5622053-prog/NightMarketKitchen/pull/15)。B 的阶段五独立烤位实现见 [PR #17](https://github.com/5622053-prog/NightMarketKitchen/pull/17)，候选以主线现有实现为基础。C 的 [PR #16](https://github.com/5622053-prog/NightMarketKitchen/pull/16) 有 10 项独立配方检查已择取进入主线。早期代码贡献可通过各模块 Git 历史查阅。
+角色分工为 A 场景和集成、B 食材与加工、C 配方订单与盘子。个人贡献以实际提交为准。第五阶段整合见 [PR #15](https://github.com/5622053-prog/NightMarketKitchen/pull/15)。B 的阶段五独立烤位实现见 [PR #17](https://github.com/5622053-prog/NightMarketKitchen/pull/17)，候选以主线现有实现为基础。C 的 [PR #16](https://github.com/5622053-prog/NightMarketKitchen/pull/16) 有 10 项独立配方检查已择取进入主线。阶段 7 贡献：B 的 `stage7/b-art` 负责场景、模型与美术资源，C 的 `stage7/c-ui-flow` 负责主页、HUD、节奏与鼠标交互。阶段 8 贡献：B 的 `stage8/b-progress` 负责双工位连续进度、加工反馈和九菜实测，C 的 `stage8/c-release` 负责订单边界测试、发布包脚本和说明文档。Git 历史中 刘琦 `<25528883@tongji.edu.cn>` 与 Chris-3-CHN `<2552883@tongji.edu.cn>` 均对应成员 C 刘琦（真实 7 位学号 2552883）。早期代码贡献可通过各模块 Git 历史查阅。
 
 资源来源和授权见 [THIRD_PARTY.txt](THIRD_PARTY.txt)。AI 采用范围和相关记录见 [A_SCENE_AI.txt](ai/A_SCENE_AI.txt)、[AI_USAGE.txt](ai/AI_USAGE.txt) 和 [对话归档](ai/conversations)。个人实际试玩与个人未入库的 AI 对话由成员分别核对。

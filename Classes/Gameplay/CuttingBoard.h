@@ -3,7 +3,7 @@
 
 namespace nmk
 {
-// 砧板一次处理一份整块生牛肉或生香菇，按住切配键推进进度。
+// 一次放一份需要切配的食材（牛肉或香菇）的切配台 按住切配键推进切配进度
 class CuttingBoard
 {
 public:
@@ -13,13 +13,13 @@ public:
     // 返回台上食材 空台返回 nullptr 只读
     const Item* Peek() const;
 
-    // 判断台上的牛肉是否已经切好
+    // 判断台上的食材是否已经切好
     bool IsCut() const;
 
     // 返回切配进度 0 到 1 空台返回 0
     float CutProgress() const;
 
-    // 放一份整块生牛肉 失败时不改变台面和调用方物品
+    // 放一份需要切配的食材（牛肉或香菇） 失败时不改变台面和调用方物品
     FoodResult Put(const Item& item);
 
     // 按 dt 秒推进切配 cuttingHeld 表示玩家是否按住切配键 默认不切

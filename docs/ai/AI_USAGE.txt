@@ -7,6 +7,11 @@ C 模块 AI 使用登记
 
 ## 阶段 1：盘子状态机与接口
 
+日期：2026-12-03 至 2026-12-06
+对话文件：docs/ai/conversations/C_阶段1_盘子状态机与接口.md
+采用内容：PlateSystem 五态、回收/洗盘参数化、双拼逐件加入。
+验证：RunPlateSelfCheck 170 项 PASS / 0 FAIL；build.ps1 通过。
+
 代码对应位置
   Classes/Plates/PlateSystem.h       PlateId、PlateState、PlateResult、盘数/时长参数
   Classes/Plates/PlateSystem.cpp     五态迁移、回收计时、洗盘进度、总数守恒
@@ -29,6 +34,11 @@ AI 帮了什么
 
 ## 阶段 2：领盘查询与重复发盘
 
+日期：2026-12-08
+对话文件：docs/ai/conversations/C_阶段2_领盘检查.md
+采用内容：canPickUp / pickFromRack 只读查询与候选列表语义。
+验证：RunPlateSelfCheck 185 项 PASS / 0 FAIL。
+
 
 1. **盘位置与盘状态由谁记录**
    - 背景：A 已经维护盘在盘架、手中和桌上的位置；
@@ -43,6 +53,11 @@ AI 帮了什么
    - 验证：第 19 组自检模拟 A 取走 0 号盘，证明候选列表决定发盘结果。
 
 ## 阶段 3：订单失败路径
+
+日期：2026-12-10
+对话文件：docs/ai/conversations/C_阶段3_订单与计分.md
+采用内容：OrderBook 交单校验与 OrderResult 失败原因。
+验证：RunOrderSelfCheck 49 项 PASS / 0 FAIL。
 
 
 3. **交单失败时如何保证不吞盘、不消单、不加分**
@@ -59,6 +74,11 @@ AI 帮了什么
 
 ## 阶段 4：倒菜与盘循环
 
+日期：2026-12-12 至 2026-12-14
+对话文件：docs/ai/conversations/C_阶段4_配方与多单.md
+采用内容：RecipeBook 五菜、OrderBook 多单、tryDiscardDish。
+验证：Recipe 25 / Order 49 / Stage4 59 / Plate 201 项 PASS。
+
 
 5. **倒菜后盘为什么不能直接回到净空盘**
    - 背景：焦食/错菜可以装盘，也可以倒进垃圾桶；
@@ -74,6 +94,11 @@ AI 帮了什么
 
 ## 阶段 5：第二关配方的接入边界
 
+日期：2026-12-16
+对话文件：docs/ai/conversations/C_阶段5_两关配方补测.md
+采用内容：RecipeBook 九菜、RecipeSelfCheck 44、LevelMenu/KitchenText。
+验证：Recipe 44 / Order 49 / Plate 201 项回归 PASS。
+
 7. **第二关四菜如何复用现有配方体系**
    - 背景：第一关已有五道炒饭菜的匹配、切配和失败原因；
    - 讨论：不能为第二关另写一套配方系统；香菇和牛肉的切配要求应进入同一匹配入口；
@@ -88,6 +113,11 @@ AI 帮了什么
 
 ## 阶段 6：发布验收（C 无新增玩法代码）
 
+日期：2026-12-18
+对话文件：docs/ai/conversations/C_阶段6_发布验收.md
+采用内容：发布验收与文档核对；没有新增玩法代码。
+验证：按 A/B 的阶段 6 候选包和验收记录核对。
+
 
 9. **自检通过为什么不能直接等同于“发布候选包可交付”**
    - 背景：阶段 6 C 没有新增订单/配方/盘子代码；
@@ -96,6 +126,11 @@ AI 帮了什么
    - 验证：按阶段 6 候选包和 A/B 的验收记录核对。
 
 ## 阶段 7：窗口、主页与节奏
+
+日期：2026-12-20
+对话文件：docs/ai/conversations/C_阶段7_主页HUD与窗口.md
+采用内容：toggleFullscreen、非营业状态冻结、OrderSecondsForDish、2 单上限。
+验证：Release 构建通过；主页/暂停/节奏截图和订单自检通过。
 
 
 10. **F11 全屏退出后如何恢复窗口尺寸**
@@ -118,6 +153,11 @@ AI 帮了什么
 
 ## 阶段 8：订单边界与发布包
 
+日期：2026-12-21
+对话文件：docs/ai/conversations/C_阶段8_订单边界与发布包.md
+采用内容：OrderSelfCheck 75 项、package-release 纳入 home_fade。
+验证：75 项 PASS；五脚本、BUILD_OK、PACKAGE_VERIFY_OK。
+
 
 13. **超时与交单同一帧如何避免重复结算**
     - 背景：`GameScene::update` 同帧内既要推进倒计时，也要消费 E；
@@ -137,6 +177,3 @@ AI 帮了什么
     - 结论：把 `Resources/home_fade.png` 纳入源文件检查、复制和解压验证；默认包名改 Stage8；
     - 验证：Release 构建、`PACKAGE_OK`、`PACKAGE_VERIFY_OK`。
 
-对话索引
-阶段 1 见 conversations/2026-12-03_刘琦_C-plate-cycle.md 和 conversations/2026-12-06_刘琦_C-plate-cycle_阶段1复核.md。
-后续上述议题为登记摘要。由 C 按实际采用范围补交对应对话和日期，存入 conversations/C_*。

@@ -59,7 +59,7 @@ void RoundedRect(DrawNode* draw, const Rect& rect, float radius, const Color4F& 
 }
 }
 
-// 固定 960×640 设计坐标。顶部显示两张订单卡和局时，工位旁显示加工进度，底部显示手持物和反馈。
+// 固定 960×640 设计坐标。上方两张订单，各工位前方投影进度条，下方显示手持与反馈。
 bool GameScene::buildHudVisuals(const cocos2d::Size& visibleSize)
 {
     using namespace cocos2d;
